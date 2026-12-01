@@ -25,10 +25,12 @@ really carried by serum, or is it just background / residual EV material?**
 > notebook live in a separate downstream script:
 > [`downstream/downstream_analysis.R`](downstream/downstream_analysis.R).
 
-> **Consistency check**: on the NP_1 input (5298 proteins x 116 columns)
-> the package reproduces the original hard-coded script value-by-value
-> (identical classification summary, identical 535 primary serum-derived
-> proteins, maximum numeric difference 0).
+> **Consistency check (historical, previous rule version)**: on the NP_1
+> input (5298 proteins x 116 columns) the package reproduced the original
+> hard-coded script value-by-value (identical classification summary,
+> identical 535 primary serum-derived proteins, maximum numeric difference
+> 0). The classification rules have since been updated (6-case control
+> rule, see Section 4); re-run before citing these numbers.
 
 ---
 
@@ -43,6 +45,7 @@ MaxQuant annotated table (xlsx)
 | prepare_long_data()    long table + rep     |
 |   validity flags                           |
 |   +-- Paired_LH_Valid_Rep  both > 0         |
+|   +-- Lpos_Hany_Valid_Rep  L > 0, H present |
 |   +-- Target_L_Dominant_Rep L/(L+H) >= 0.70 |
 +---------------------------------------------+
         |
@@ -57,13 +60,17 @@ MaxQuant annotated table (xlsx)
         v
 +---------------------------------------------+
 | analyze_one_group()   for each target group |
-|   Case 1/2: control + target both have      |
-|     paired data                             |
-|     -> Source-corrected high/medium          |
+|   control replicates typed 0/H/L/B ->       |
+|   six rule cases:                           |
+|   Case 1/2: no usable control Light         |
+|     baseline -> Acquired-only L1/L2         |
+|     (target Heavy-channel constraint;       |
+|     else Control_absent_other)              |
+|   Case 4: H and L co-occur -> Unclassified  |
+|   Case 3/5/6: control baseline present      |
+|     -> Source-corrected high/medium         |
 |       confidence, single-peptide candidates,|
 |       Likely_residual, Ambiguous            |
-|   Case 3/4: control both channels missing   |
-|     -> Acquired-only Level 1 / Level 2      |
 | calibrate_serum_light()                     |
 |     -> Serum_L_Calibrated_<sample> columns  |
 +---------------------------------------------+
@@ -235,9 +242,10 @@ trusted:
 | Flag | Plain-language meaning |
 |---|---|
 | `Paired_LH_Valid_Rep` | Both Light and Heavy intensities are present and positive |
+| `Lpos_Hany_Valid_Rep` | Light detected and the Heavy channel is present in the data (Heavy may be 0) — qualifies replicates for Source-corrected calls (rule cases 3/5/6) |
 | `Target_L_Dominant_Rep` | Light is clearly dominant (Light > 0 and L/(L+H) >= 0.70, or Heavy is absent) |
 | `High_Pep_Matched_Rep` | Valid pair measured with >= 2 unique peptides |
-| `Single_Pep_Matched_Rep` | Valid pair measured with only 1 unique peptide |
+| `Single_Pep_Matched_Rep` | Valid pair measured with >= 1 unique peptide |
 
 Light fraction: `Light_fraction = Light / (Light + Heavy)`.
 
@@ -251,23 +259,49 @@ thresholds stable for very quiet proteins.
 
 ### 4.3 Classification rules
 
-**Case 1/2** (control and target both have usable paired data): a protein is
-called serum-derived when its Light-fraction **excess** over the background
-passes `threshold = max(0.05, k x sigma)` (k = 3 high confidence, k = 2
-medium):
+**Step 1 — control rule case.** Each control replicate is typed from the
+raw channels: `0` not detected, `H` Heavy only, `L` Light only, `B` both.
+The 3-replicate combination maps to one of six ordered rule cases:
+
+| Case | Control pattern (examples) | Branch |
+|---|---|---|
+| 1 | 000/00H/00L/00B (at most 1 detection) | Acquired-only, Heavy-constrained |
+| 2 | 0HH/HHH/HHB (>= 2 H-only) | Acquired-only, Heavy-constrained |
+| 3 | 0LL/LLL/LLB (>= 2 L-only) | Source-corrected |
+| 4 | 0LH/LHB/LLH/LHH (H and L co-occur) | Unclassified |
+| 5 | 0HB/0LB (one B + one single-channel) | Source-corrected |
+| 6 | 0BB/HBB/LBB/BBB (>= 2 B) | Source-corrected |
+
+**Step 2 — Acquired-only (cases 1/2).** The target must respect a
+Heavy-channel guard: after an all-zero control (000) the target Heavy
+channel must be 0 in all replicates; after any other case-1/2 control the
+target may have Heavy > 0 in at most one replicate (violations become
+`Control_absent_other`). Qualifying proteins need >= 2 Light-dominant
+target replicates: `Acquired-only (Level 1)` when enough of them carry
+>= 2 unique peptides, `Acquired-only (Level 2)` when enough carry
+>= 1 unique peptide.
+
+**Step 3 — Source-corrected (cases 3/5/6).** Qualification (>= 2 valid
+replicates) and peptide support are counted on Light-positive replicates
+whose Heavy channel is present (may be 0); all statistics (excess,
+medians, SD, CV, per-replicate excess support) are computed on paired
+Heavy > 0 replicates only. A call needs Light-fraction **excess** over
+the control baseline passing `threshold = max(0.05, k x sigma)`
+(k = 3 high confidence, k = 2 medium; sigma = max(control robust SD,
+0.02)) with enough supporting replicates; high confidence additionally
+requires serum-fraction CV <= 0.50:
 
 | Classification | In plain words |
 |---|---|
-| Source-corrected, high confidence | Strong excess, >= 2 replicates agree, low CV, CI separated |
-| Source-corrected, medium confidence | Clear excess, >= 2 replicates agree |
-| Source-corrected, single-peptide (strong) candidate | Same rules but only 1 unique peptide available |
+| Source-corrected, high confidence | >= 2-peptide evidence, strong excess, replicates agree, low CV |
+| Source-corrected, medium confidence | >= 2-peptide evidence, clear excess, replicates agree |
+| Source-corrected, single-peptide (strong) candidate | Same rules but only >= 1-peptide evidence |
 | Likely_residual | Excess <= 0 — looks like background |
 | Ambiguous | Everything else |
 
-**Case 3/4** (control has no signal at all, target is Light-dominant): the
-protein was **acquired** by the EVs, not corrected against a background ->
-`Acquired-only (Level 1)` (>= 2 peptides) / `Acquired-only (Level 2)`
-(1 peptide).
+Case-4 proteins remain `Unclassified`; when the control case is known but
+the target lacks usable data the protein is `Target_group_missing`
+(uncovered control combinations would be `Rule_case_uncovered`).
 
 ### 4.4 Peptide-evidence columns in the outputs
 
@@ -276,9 +310,11 @@ per-replicate evidence counters and a plain label:
 
 | Column | Meaning |
 |---|---|
-| `Target_High_Pep_Paired_Reps` / `Target_Single_Pep_Paired_Reps` | Replicates with a valid Light/Heavy pair measured with >= 2 / exactly 1 unique peptides — the evidence behind Source-corrected calls |
+| `Control_Rule_Case` / `Control_n_detect_reps` / `Control_n_H_only_reps` / `Control_n_L_only_reps` / `Control_n_Both_reps` | The assigned control rule case (1-6) and the per-replicate channel-pattern counts behind it |
+| `Target_LposHany_Valid_Reps` | Light-positive target replicates whose Heavy channel is present (may be 0) — the qualification/support count for Source-corrected calls |
+| `Target_High_Pep_Paired_Reps` / `Target_Single_Pep_Paired_Reps` | Replicates with a valid Light/Heavy pair measured with >= 2 / >= 1 unique peptides — the evidence behind Source-corrected calls |
 | `Target_High_Pep_L_Dom_Reps` / `Target_Single_Pep_L_Dom_Reps` | Same peptide rule applied to Light-dominant replicates — the evidence behind Acquired-only calls |
-| `Peptide_Evidence_Level` | `Level 1 (>=2 unique peptides)` or `Level 2 (1 unique peptide)`, matching the peptide-evidence rows in the classification criteria; blank for proteins that received no serum-source category |
+| `Peptide_Evidence_Level` | `Level 1 (>=2 unique peptides)` or `Level 2 (>=1 unique peptide)`, matching the peptide-evidence rows in the classification criteria; blank for proteins that received no serum-source category |
 
 Note: the L-dominant counters are diagnostic only for Source-corrected rows
 (those are called from paired Light-fraction excess, not from Light
@@ -383,7 +419,8 @@ with the NP_1 dataset is available in `docs/index.html`.
 The report reproduces the full Heavy/Light serum-source workflow: 5,298
 proteins across 4 target groups vs the UCEV control, producing a
 classification summary of 54 rows and 535 primary serum-derived proteins
-(value-by-value identical to the original script).
+(value-by-value identical to the original script under the previous rule
+version; regenerate under the current 6-case rules before citing).
 
 ## 9. Testing
 

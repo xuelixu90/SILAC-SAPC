@@ -58,11 +58,12 @@ suppressPackageStartupMessages({
   "Source-corrected, single-peptide candidate" = "#C9C3D0",
   "Acquired-only (Level 1)" = "#2E86AB",
   "Acquired-only (Level 2)" = "#7FB3D5",
+  "Unclassified" = "#B8C4C9",
   "Likely_residual" = "#95A5A6",
   "Ambiguous" = "#D5D8DC",
   "Control_absent_other" = "#F2F3F4",
-  "Control_missing" = "#F2F3F4",
-  "Target_group_missing" = "#F2F3F4"
+  "Target_group_missing" = "#F2F3F4",
+  "Rule_case_uncovered" = "#F2F3F4"
 )
 
 #' Stacked bar chart of classification counts per comparison
@@ -551,9 +552,15 @@ write_analysis_report <- function(output_dir,
     sprintf("%s heavy-labeling rate) is used to ", reference_group),
     "source-correct and estimate the serum fraction. ",
     "Classification confidence is determined jointly by the Light-fraction ",
-    "excess, replicate support count, CV, and CI separation.\n",
-    "When both channels are completely absent in the control, ",
-    "Acquired-only classification (Level 1/2) is applied instead.\n\n",
+    "excess, replicate support count and CV.\n",
+    "Control replicates are first typed per replicate from the raw channels ",
+    "(0 = not detected, H = Heavy only, L = Light only, B = both); the ",
+    "3-replicate combination maps to one of six rule cases. Rule cases 1/2 ",
+    "(no reliable control Light baseline) trigger the Acquired-only branch ",
+    "(Level 1/2) under a target Heavy-channel constraint; rule case 4 ",
+    "(H and L co-occur without dominance) stays Unclassified; rule cases ",
+    "3/5/6 supply the control baseline used for Source-corrected ",
+    "classification.\n\n",
     "## 2. Analysis Parameters\n\n",
     md_table(par_tbl), "\n\n",
     sprintf("## 3. %s Background Variation\n\n", reference_group),

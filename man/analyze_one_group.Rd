@@ -31,7 +31,8 @@ analyze_one_group(
 tibble with one row per protein and all statistics
 }
 \description{
-For every protein row, determines the Case (1-4 / Other), computes
+For every protein row, determines the control-pattern rule case (1-6),
+computes
 replicate-level Light-fraction statistics, classifies the protein into
 serum-source categories and estimates the source-corrected serum fraction.
 Logic is a faithful port of the original hard-coded analysis script.

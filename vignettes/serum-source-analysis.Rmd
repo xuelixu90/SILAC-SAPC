@@ -28,14 +28,29 @@ serum?**
 The idea is simple. Serum proteins are enriched in the Light channel, so
 we compare each target group's **Light fraction** (Light / (Light+Heavy))
 against the control group UCEV, whose variation defines the background
-noise floor:
+noise floor.
 
-- **Paired-channel mode** (Case 1/2): both control and target have usable
-  Heavy/Light pairs. A protein is called serum-derived only when its Light
-  fraction clearly exceeds the background (Source-corrected, high/medium
-  confidence, single-peptide candidates).
-- **Control-absent mode** (Case 3/4): the control has no signal at all but
-  the target shows a Light-dominant one (Acquired-only, Level 1/2).
+Each control replicate is first typed from its raw channels
+(`0` = not detected, `H` = Heavy only, `L` = Light only, `B` = both
+channels); the 3-replicate combination maps to one of six rule cases:
+
+- **Rule cases 1/2** (control has at most one detection, or is
+  Heavy-only): no usable control Light baseline. Qualifying proteins go
+  through the **Acquired-only** branch (Level 1/2), guarded by a
+  target-side Heavy-channel constraint (violations become
+  `Control_absent_other`).
+- **Rule case 4** (Heavy-only and Light-only control replicates co-occur
+  without dominance): the protein stays **Unclassified**.
+- **Rule cases 3/5/6** (a Light-dominated control baseline exists): the
+  protein is **Source-corrected** against that baseline. Qualification
+  (>= 2 valid replicates) and peptide support are counted on
+  Light-positive replicates whose Heavy channel is present (may be 0);
+  all statistics (excess, SD, CV, per-replicate excess support) are
+  computed on paired Heavy > 0 replicates only. A call needs
+  Light-fraction excess >= max(0.05, k x sigma) (k = 3 high confidence,
+  k = 2 medium; sigma = max(control robust SD, 0.02)) with enough
+  supporting replicates; high confidence additionally requires a
+  serum-fraction CV <= 0.50.
 - **p0 source correction** then turns the excess into an estimated serum
   fraction (0-1) per protein.
 
@@ -90,9 +105,10 @@ The three demo proteins each tell a different story:
 
 - `P_ALB`: much more Light in the target than the control can explain ->
   true serum protein;
-- `P_RES`: Light fraction indistinguishable from the control -> residual;
-- `P_ACQ`: no control signal at all, strong Light-dominant target signal ->
-  acquired by the EVs.
+- `P_RES`: Light fraction barely above the control background, far below
+  the excess thresholds -> Ambiguous;
+- `P_ACQ`: no control signal at all (rule case 1), strong Light-dominant
+  target signal -> acquired by the EVs.
 
 Now run the pipeline: assemble the long table, estimate the background,
 classify the target group:
@@ -104,16 +120,17 @@ res  <- analyze_one_group(prep$lh_long, prep$annotation, "CTR", "TGT",
                           global_fraction_sd_floor = bg$global_fraction_sd_floor)
 
 res %>%
-  dplyr::select(Protein_Row_ID, assigned_case, classification,
-                UCEV_heavy_labeling_p0, Light_fraction_excess,
-                estimated_serum_fraction)
+  dplyr::select(Protein_Row_ID, assigned_case, Control_Rule_Case,
+                classification, UCEV_heavy_labeling_p0,
+                Light_fraction_excess, estimated_serum_fraction)
 ```
 
 As expected, the three proteins are classified as:
 
 - `P_ALB`: **Source-corrected, high confidence** (excess well above background)
-- `P_RES`: Ambiguous / Likely_residual (no excess over background)
-- `P_ACQ`: **Acquired-only (Level 1)** (control absent, Light-dominant target)
+- `P_RES`: **Ambiguous** (excess positive but far below the excess thresholds)
+- `P_ACQ`: **Acquired-only (Level 1)** (control rule case 1, Light-dominant
+  target with >= 2-peptide support)
 
 Finally, `calibrate_serum_light()` converts the excess back into intensity
 units, giving per-replicate serum Light intensities:

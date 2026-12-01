@@ -207,7 +207,7 @@ knitr::kable(as.data.frame(prim_count), row.names = FALSE)
 ```{r step3-case-long}
 knitr::kable(as.data.frame(core$case_summary),
              row.names = FALSE,
-             caption = "Full case × classification breakdown")
+             caption = "Full control rule-case × classification breakdown")
 ```
 
 ---
