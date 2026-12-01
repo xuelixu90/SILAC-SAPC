@@ -1,4 +1,27 @@
-# Mini synthetic dataset mirroring the real workbook structure
+# ============================================================================
+# Tests for the current (v7) serum-source classification rules.
+# Authoritative implementation: R/analysis.R + R/prepare.R (do not regress).
+#
+# Rule summary under test:
+#   * control replicates typed per replicate from raw channels
+#     (0 = not detected, H = Heavy only, L = Light only, B = both);
+#     3-replicate combinations map to six ordered rule cases
+#   * Acquired-only (cases 1/2) requires the target Heavy-channel guard:
+#     - control 000: target Heavy must be 0 in ALL replicates
+#     - control 00X or case 2: target Heavy > 0 in at most one replicate
+#   * Acquired-only levels: >=2 Light-dominant target replicates;
+#     Level 1 needs enough L-dominant reps with >=2 unique peptides,
+#     Level 2 needs enough with >=1 unique peptide (>=1, not ==1)
+#   * Source-corrected (cases 3/5/6): qualification (>=2 valid reps) and
+#     peptide support on the 口径B set (Light > 0, Heavy present, may be 0);
+#     all statistics on paired Heavy > 0 replicates only
+#   * case 4 -> Unclassified; no baseline -> Target_group_missing
+#   * thresholds: max(0.05, 3*sigma) high / max(0.05, 2*sigma) medium with
+#     sigma = max(control robust SD, 0.02); high confidence also needs
+#     serum-fraction CV <= 0.50
+# ============================================================================
+
+# ---- Mini synthetic dataset mirroring the real workbook structure ----------
 make_mini_data <- function() {
   tibble::tibble(
     `Protein IDs` = c("P_ALB", "P_RES", "P_ACQ"),
@@ -34,6 +57,71 @@ make_mini_sample_info <- function() {
   )
 }
 
+# ---- Flexible 3-vs-3 scenario builder for the v7 rule tests ----------------
+# Control channel-pattern primitives: c(Light, Heavy); NA intensity = absent
+nn <- c(NA_real_, NA_real_)  # 0 : not detected
+hh <- c(NA_real_, 500)       # H : Heavy only
+ll <- c(1000, 0)             # L : Light only (Heavy present, = 0)
+bb <- c(1000, 500)           # B : both channels
+
+# Repeat a single cell or pass through an explicit 3-cell list
+rep3 <- function(x) if (is.list(x)) x else list(x, x, x)
+
+# Build a scenario spec: control cells, target cells, peptide counts
+spec <- function(ctl, tgt, cp = c(5, 5, 5), tp = c(5, 5, 5)) {
+  list(ctl = ctl, tgt = tgt, cp = cp, tp = tp)
+}
+
+make_rule_data <- function(specs) {
+  nm <- names(specs)
+  cols <- list(
+    `Protein IDs` = nm,
+    `Representative ID` = nm,
+    `Protein names` = nm,
+    `Gene names` = toupper(nm),
+    In_house_db = NA_character_,
+    Plasma_Altas_db = NA_character_
+  )
+  for (s in c("C1", "C2", "C3", "T1", "T2", "T3")) {
+    is_ctl <- startsWith(s, "C")
+    idx <- as.integer(substr(s, 2, 2))
+    key <- if (is_ctl) "ctl" else "tgt"
+    cells <- lapply(specs, function(sp) sp[[key]][[idx]])
+    cols[[paste("Intensity L", s)]] <- vapply(cells, function(x) x[1], numeric(1))
+    cols[[paste("Intensity H", s)]] <- vapply(cells, function(x) x[2], numeric(1))
+    pkey <- if (is_ctl) "cp" else "tp"
+    cols[[paste("Unique peptides", s)]] <- vapply(
+      specs, function(sp) sp[[pkey]][idx], numeric(1)
+    )
+  }
+  tibble::as_tibble(cols)
+}
+
+make_rule_sample_info <- function() {
+  tibble::tibble(
+    sample_id = c("C1", "C2", "C3", "T1", "T2", "T3"),
+    group = c(rep("CTL", 3), rep("TGT", 3)),
+    light_column = paste("Intensity L", sample_id),
+    heavy_column = paste("Intensity H", sample_id),
+    peptide_column = paste("Unique peptides", sample_id)
+  )
+}
+
+# Prepare + analyze one 3-vs-3 scenario table
+run_rule_analysis <- function(specs) {
+  prep <- prepare_long_data(make_rule_data(specs), make_rule_sample_info())
+  analyze_one_group(
+    prep$lh_long, prep$annotation, "CTL", "TGT",
+    global_fraction_sd_floor = 0.02
+  )
+}
+
+get_row <- function(res, id) {
+  res %>% dplyr::filter(Protein_Row_ID == id)
+}
+
+# ---- Generic helper / parameter behaviour ----------------------------------
+
 test_that("numeric helpers behave as expected", {
   expect_equal(safe_median(c(1, NA, 3)), 2)
   expect_true(is.na(safe_median(c(NA, NA))))
@@ -42,16 +130,32 @@ test_that("numeric helpers behave as expected", {
   expect_equal(safe_fraction(1, 4), 0.25)
   expect_true(is.na(safe_fraction(1, 0)))
   expect_true(is.na(safe_fraction(NA, 4)))
+})
+
+test_that("get_support_rule n semantics: threshold depends on valid count", {
+  # n = 3 valid replicates -> need >= 2 supporting replicates
   expect_false(get_support_rule(3, 1))
   expect_true(get_support_rule(3, 2))
+  expect_true(get_support_rule(3, 3))
+  # n = 2 valid replicates -> current default requires 2 supporting reps
+  # (threshold is parameterised via min_support_when_two_valid)
+  expect_false(get_support_rule(2, 1))
   expect_true(get_support_rule(2, 2))
+  expect_true(get_support_rule(2, 1, min_support_when_two_valid = 1))
+  # fewer than 2 valid replicates never passes
   expect_false(get_support_rule(1, 5))
+  expect_false(get_support_rule(0, 5))
 })
 
 test_that("params and categories factory", {
   p <- serum_source_params()
   expect_s3_class(p, "serum_source_params")
   expect_equal(p$min_absolute_light_excess, 0.05)
+  expect_equal(p$background_multiplier_high, 3)
+  expect_equal(p$background_multiplier_medium, 2)
+  expect_equal(p$minimum_fraction_sd_floor, 0.02)
+  expect_equal(p$min_light_dominance_ratio, 0.70)
+  expect_equal(p$max_serum_fraction_cv_high_confidence, 0.50)
   expect_length(primary_serum_categories(), 4)
 })
 
@@ -61,6 +165,8 @@ test_that("sample mapping contains en dash columns", {
   expect_equal(nrow(si), 15)
 })
 
+# ---- Data preparation flags ------------------------------------------------
+
 test_that("prepare_long_data builds valid flags and fractions", {
   prep <- prepare_long_data(make_mini_data(), make_mini_sample_info())
   lh <- prep$lh_long
@@ -68,13 +174,18 @@ test_that("prepare_long_data builds valid flags and fractions", {
   expect_setequal(unique(lh$group), c("CTR", "TGT"))
   alb <- lh %>% dplyr::filter(Protein_Row_ID == "P_ALB", group == "CTR")
   expect_true(all(alb$Paired_LH_Valid_Rep))
+  # 口径B flag: Light > 0 and Heavy channel present (may be 0)
+  expect_true(all(alb$Lpos_Hany_Valid_Rep))
   expect_true(all(abs(alb$Light_fraction - c(2 / 3, 2 / 3)) < 1e-6))
 
   acq <- lh %>% dplyr::filter(Protein_Row_ID == "P_ACQ", group == "CTR")
   expect_true(all(acq$Both_channels_zero_or_na))
+  expect_true(all(!acq$Lpos_Hany_Valid_Rep))
 
   acq_t <- lh %>% dplyr::filter(Protein_Row_ID == "P_ACQ", group == "TGT")
   expect_true(all(acq_t$Target_L_Dominant_Rep))
+  # Heavy channel absent (NA) -> not 口径B-valid even though Light > 0
+  expect_true(all(!acq_t$Lpos_Hany_Valid_Rep))
 
   expect_true(all(c("Database_evidence", "Gene_names") %in% names(lh)))
 })
@@ -147,6 +258,244 @@ test_that("compute_ucev_background returns floor", {
   expect_equal(nrow(bg$sd_table), 1)
 })
 
+# ---- v7 rule case 1-6: control channel-pattern assignment ------------------
+
+test_that("six control rule cases are assigned from raw channel patterns", {
+  res <- run_rule_analysis(list(
+    rc1_000 = spec(rep3(nn), rep3(list(c(2000, 0), c(2100, 0), c(1900, 0)))),
+    rc1_00H = spec(list(nn, nn, hh), rep3(list(c(2000, 0), c(2100, 0), c(1900, 0)))),
+    rc2_HHH = spec(rep3(hh), rep3(list(c(2000, 0), c(2100, 0), c(1900, 0)))),
+    rc3_LLL = spec(rep3(ll), rep3(list(c(2000, 0), c(2100, 0), c(1900, 0)))),
+    rc4_LH  = spec(list(ll, hh, nn), rep3(list(c(2000, 300), c(2100, 320), c(1900, 280)))),
+    rc5_HB  = spec(list(nn, hh, bb), rep3(list(c(2000, 300), c(2100, 320), c(1900, 280)))),
+    rc6_BB  = spec(list(bb, bb, nn), rep3(list(c(2000, 300), c(2100, 320), c(1900, 280))))
+  ))
+
+  # case 1: at most one control detection (000 / 00H)
+  r1 <- get_row(res, "rc1_000")
+  expect_equal(r1$Control_Rule_Case, 1L)
+  expect_equal(r1$assigned_case, "Rule_case_1")
+  expect_equal(r1$Control_n_detect_reps, 0L)
+  expect_equal(r1$Control_n_H_only_reps, 0L)
+  expect_equal(r1$Control_n_L_only_reps, 0L)
+  expect_equal(r1$Control_n_Both_reps, 0L)
+
+  r2 <- get_row(res, "rc1_00H")
+  expect_equal(r2$Control_Rule_Case, 1L)
+  expect_equal(r2$Control_n_detect_reps, 1L)
+  expect_equal(r2$Control_n_H_only_reps, 1L)
+
+  # case 2: >= 2 Heavy-only control replicates
+  r3 <- get_row(res, "rc2_HHH")
+  expect_equal(r3$Control_Rule_Case, 2L)
+  expect_equal(r3$Control_n_H_only_reps, 3L)
+  expect_equal(r3$Control_n_detect_reps, 3L)
+
+  # case 3: >= 2 Light-only control replicates
+  r4 <- get_row(res, "rc3_LLL")
+  expect_equal(r4$Control_Rule_Case, 3L)
+  expect_equal(r4$Control_n_L_only_reps, 3L)
+
+  # case 4: H-only and L-only co-occur -> Unclassified, no statistics
+  r5 <- get_row(res, "rc4_LH")
+  expect_equal(r5$Control_Rule_Case, 4L)
+  expect_equal(r5$Control_n_L_only_reps, 1L)
+  expect_equal(r5$Control_n_H_only_reps, 1L)
+  expect_equal(r5$classification, "Unclassified")
+  expect_true(is.na(r5$Peptide_Evidence_Level))
+  expect_true(is.na(r5$UCEV_baseline_Light_fraction))
+  expect_true(is.na(r5$Light_fraction_excess))
+
+  # case 5: one B + one single-channel replicate
+  r6 <- get_row(res, "rc5_HB")
+  expect_equal(r6$Control_Rule_Case, 5L)
+  expect_equal(r6$Control_n_Both_reps, 1L)
+  expect_equal(r6$Control_n_H_only_reps, 1L)
+
+  # case 6: >= 2 B replicates
+  r7 <- get_row(res, "rc6_BB")
+  expect_equal(r7$Control_Rule_Case, 6L)
+  expect_equal(r7$Control_n_Both_reps, 2L)
+})
+
+# ---- v7 Acquired-only Heavy-channel constraint (rule cases 1/2) ------------
+
+test_that("Heavy constraint: control 000 requires target Heavy == 0 everywhere", {
+  res <- run_rule_analysis(list(
+    # all target Heavy = 0 -> allowed
+    acq_ok = spec(rep3(nn), rep3(list(c(2000, 0), c(2100, 0), c(1900, 0)))),
+    # one target replicate with Heavy > 0 -> violates the 000 guard
+    acq_bad = spec(rep3(nn), list(c(2000, 100), c(2100, 0), c(1900, 0)))
+  ))
+
+  ok <- get_row(res, "acq_ok")
+  expect_equal(ok$classification, "Acquired-only (Level 1)")
+  expect_equal(ok$Peptide_Evidence_Level, "Level 1 (>=2 unique peptides)")
+
+  bad <- get_row(res, "acq_bad")
+  expect_equal(bad$classification, "Control_absent_other")
+  expect_true(is.na(bad$Peptide_Evidence_Level))
+})
+
+test_that("Heavy constraint: 00X / case 2 allow Heavy > 0 in at most one rep", {
+  res <- run_rule_analysis(list(
+    # control 00L (single Light-only detection): 1 target H>0 rep allowed
+    c1_ok = spec(list(nn, nn, ll), list(c(2000, 100), c(2100, 0), c(1900, 0))),
+    # control 00L: 2 target H>0 reps -> violation
+    c1_bad = spec(list(nn, nn, ll), list(c(2000, 100), c(2100, 150), c(1900, 0))),
+    # control HHH (case 2): 1 target H>0 rep allowed
+    c2_ok = spec(rep3(hh), list(c(2000, 100), c(2100, 0), c(1900, 0))),
+    # control HHH (case 2): 2 target H>0 reps -> violation
+    c2_bad = spec(rep3(hh), list(c(2000, 100), c(2100, 150), c(1900, 0)))
+  ))
+
+  # all four targets are Light-dominant with >=2-peptide support in 3 reps,
+  # so only the Heavy guard separates the outcomes
+  expect_equal(get_row(res, "c1_ok")$classification, "Acquired-only (Level 1)")
+  expect_equal(get_row(res, "c1_bad")$classification, "Control_absent_other")
+  expect_equal(get_row(res, "c2_ok")$classification, "Acquired-only (Level 1)")
+  expect_equal(get_row(res, "c2_bad")$classification, "Control_absent_other")
+})
+
+# ---- v7 peptide evidence: Level 1 / Level 2 with >=1 semantics -------------
+
+test_that("Acquired-only levels use >=1-peptide semantics for Level 2", {
+  res <- run_rule_analysis(list(
+    # 2 L-dominant reps: 1 with 3 peptides, 1 with exactly 1 peptide.
+    # >=2-pep support = 1 -> not Level 1; >=1-pep support = 2 -> Level 2
+    # (under the old ==1 semantics this would fail Level 2 entirely)
+    lvl2 = spec(rep3(nn), list(c(2000, 0), c(2100, 0), nn),
+                tp = c(3, 1, NA)),
+    # 2 L-dominant reps but peptide support below the threshold
+    lvl_none = spec(rep3(nn), list(c(2000, 0), c(2100, 0), nn),
+                    tp = c(1, NA, NA))
+  ))
+
+  l2 <- get_row(res, "lvl2")
+  expect_equal(l2$classification, "Acquired-only (Level 2)")
+  expect_equal(l2$Peptide_Evidence_Level, "Level 2 (>=1 unique peptide)")
+  expect_equal(l2$Target_L_Dominant_Reps, 2L)
+  expect_equal(l2$Target_High_Pep_L_Dom_Reps, 1L)
+  expect_equal(l2$Target_Single_Pep_L_Dom_Reps, 2L)
+
+  l0 <- get_row(res, "lvl_none")
+  expect_equal(l0$classification, "Control_absent_other")
+})
+
+# ---- v7 Source-corrected gate on the 口径B (Lpos_Hany) set -----------------
+
+test_that("Source-corrected qualification uses the Lpos-Hany valid set", {
+  res <- run_rule_analysis(list(
+    # control LLL (case 3, baseline = Light-only fraction 1.0);
+    # target: only 1 of 3 Light-positive reps is paired (H > 0).
+    # 口径B valid count = 3 -> gate passes (paired-only count would fail);
+    # excess < 0 -> Likely_residual
+    gate_pass = spec(rep3(ll), list(c(2000, 0), c(2100, 300), c(1900, 0))),
+    # only 1 Light-positive target replicate -> below the >=2 gate
+    gate_fail = spec(rep3(ll), list(c(2000, 0), nn, nn))
+  ))
+
+  ok <- get_row(res, "gate_pass")
+  expect_equal(ok$Target_LposHany_Valid_Reps, 3L)
+  expect_equal(ok$Target_Both_LH_Valid_Reps, 1L)
+  expect_equal(ok$classification, "Likely_residual")
+  expect_true(is.na(ok$Peptide_Evidence_Level))
+
+  bad <- get_row(res, "gate_fail")
+  expect_equal(bad$Target_LposHany_Valid_Reps, 1L)
+  expect_equal(bad$classification, "Target_group_missing")
+})
+
+test_that("Source-corrected statistics are computed on paired reps only", {
+  res <- run_rule_analysis(list(
+    # control B,B,0 (case 6); target 2 paired + 1 Light-only replicate.
+    # The unpaired Light-only replicate has Light_fraction 1.0 but must NOT
+    # enter medians or per-replicate excess support
+    paired_only = spec(list(bb, bb, nn),
+                       list(c(2000, 200), c(2100, 220), c(1900, 0)))
+  ))
+
+  r <- get_row(res, "paired_only")
+  expect_equal(r$classification, "Source-corrected, high confidence")
+  expect_equal(r$Target_Both_LH_Valid_Reps, 2L)
+  expect_equal(r$Target_LposHany_Valid_Reps, 3L)
+  # median over the 2 paired replicates only
+  expect_equal(r$target_Light_fraction,
+               (2000 / 2200 + 2100 / 2320) / 2, tolerance = 1e-6)
+})
+
+# ---- v7 Source-corrected thresholds, support and CV gate -------------------
+
+test_that("Source-corrected thresholds, support counts and labels", {
+  res <- run_rule_analysis(list(
+    # strong excess, 3/3 supporting reps, low CV -> high confidence
+    sc_high = spec(list(bb, bb, nn),
+                   list(c(2000, 200), c(2100, 220), c(1900, 180))),
+    # strong excess but serum-fraction CV far above 0.50 -> medium only
+    sc_cv_gate = spec(list(bb, bb, nn),
+                      list(c(1000, 450), c(2000, 200), c(2100, 210))),
+    # >=1-peptide evidence only -> single-peptide strong candidate
+    sc_single = spec(list(bb, bb, nn),
+                     list(c(2000, 200), c(2100, 220), c(1900, 180)),
+                     tp = c(1, 1, 1)),
+    # excess in (0, medium threshold) -> Ambiguous
+    sc_ambig = spec(list(bb, bb, nn),
+                    list(c(1000, 470), c(1050, 494), c(1020, 480))),
+    # no target data at all -> Target_group_missing
+    sc_missing = spec(list(bb, bb, nn), rep3(nn))
+  ))
+
+  hi <- get_row(res, "sc_high")
+  expect_equal(hi$Control_Rule_Case, 6L)
+  expect_equal(hi$classification, "Source-corrected, high confidence")
+  expect_equal(hi$Peptide_Evidence_Level, "Level 1 (>=2 unique peptides)")
+  # sigma = max(control robust SD = 0, floor 0.02); thresholds = max(0.05, k*sigma)
+  expect_equal(hi$sigma_used, 0.02)
+  expect_equal(hi$high_threshold, 0.06)
+  expect_equal(hi$medium_threshold, 0.05)
+  expect_equal(hi$UCEV_heavy_labeling_p0, 1 / 3, tolerance = 1e-6)
+  expect_equal(hi$Light_fraction_excess, 0.9090909 - 2 / 3, tolerance = 1e-4)
+  expect_equal(hi$estimated_serum_fraction, 0.7272727, tolerance = 1e-4)
+  expect_true(hi$serum_fraction_CV <= 0.5)
+
+  med <- get_row(res, "sc_cv_gate")
+  expect_equal(med$classification, "Source-corrected, medium confidence")
+  expect_true(is.finite(med$serum_fraction_CV) && med$serum_fraction_CV > 0.5)
+
+  sgl <- get_row(res, "sc_single")
+  expect_equal(sgl$classification,
+               "Source-corrected, single-peptide strong candidate")
+  expect_equal(sgl$Peptide_Evidence_Level, "Level 2 (>=1 unique peptide)")
+
+  amb <- get_row(res, "sc_ambig")
+  expect_equal(amb$classification, "Ambiguous")
+  expect_true(amb$Light_fraction_excess > 0)
+  expect_true(amb$Light_fraction_excess < amb$medium_threshold)
+
+  mis <- get_row(res, "sc_missing")
+  expect_equal(mis$classification, "Target_group_missing")
+})
+
+test_that("case 5 falls back to any-signal control replicates for the baseline", {
+  res <- run_rule_analysis(list(
+    # control H,B,0 (case 5): only 1 paired control replicate -> the
+    # baseline/p0 fall back to all replicates with any control signal
+    sc_case5 = spec(list(hh, bb, nn),
+                    list(c(2000, 300), c(2100, 320), c(1900, 280)))
+  ))
+
+  r <- get_row(res, "sc_case5")
+  expect_equal(r$Control_Rule_Case, 5L)
+  expect_equal(r$Control_Both_LH_Valid_Reps, 1L)
+  expect_equal(r$classification, "Source-corrected, high confidence")
+  # fallback heavy fractions: the H-only control replicate has no Light
+  # denominator (NA), so p0 = median(NA, 500/1500) = 1/3
+  expect_equal(r$UCEV_heavy_labeling_p0, 1 / 3, tolerance = 1e-6)
+  expect_equal(r$UCEV_baseline_Light_fraction, 1000 / 1500, tolerance = 1e-6)
+})
+
+# ---- End-to-end behaviour on the mini dataset ------------------------------
+
 test_that("analyze_one_group classifies mini proteins correctly", {
   prep <- prepare_long_data(make_mini_data(), make_mini_sample_info())
   bg <- compute_ucev_background(prep$lh_long, "CTR")
@@ -162,6 +511,7 @@ test_that("analyze_one_group classifies mini proteins correctly", {
   expect_true(alb$CI_separated)
   expect_equal(round(alb$UCEV_heavy_labeling_p0, 3), 0.333)
   expect_equal(round(alb$estimated_serum_fraction, 3), 0.5)
+  expect_equal(alb$Control_Rule_Case, 6L)
 
   # Peptide-evidence columns: Level 1 call has >=2-peptide paired support,
   # an explicit Level label, and unassigned rows stay blank
@@ -178,9 +528,15 @@ test_that("analyze_one_group classifies mini proteins correctly", {
   expect_true(acq$Control_Is_Absent)
   expect_equal(acq$Peptide_Evidence_Level, "Level 1 (>=2 unique peptides)")
   expect_true(acq$Target_High_Pep_L_Dom_Reps >= 2)
+  expect_equal(acq$Control_Rule_Case, 1L)
 
+  # target Light fractions (0.676, 0.662) sit marginally above the control
+  # baseline (0.6655): excess is positive but far below the medium
+  # threshold -> Ambiguous
   resi <- res %>% dplyr::filter(Protein_Row_ID == "P_RES")
-  expect_true(resi$classification %in% c("Ambiguous", "Likely_residual"))
+  expect_equal(resi$classification, "Ambiguous")
+  expect_true(resi$Light_fraction_excess > 0)
+  expect_true(resi$Light_fraction_excess < resi$medium_threshold)
   expect_true(is.na(resi$Peptide_Evidence_Level))
 })
 
