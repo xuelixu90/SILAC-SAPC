@@ -4,7 +4,8 @@
 
 #' Analyze one target group against the reference control group
 #'
-#' For every protein row, determines the Case (1-4 / Other), computes
+#' For every protein row, determines the control-pattern rule case (1-6),
+#' computes
 #' replicate-level Light-fraction statistics, classifies the protein into
 #' serum-source categories and estimates the source-corrected serum fraction.
 #' Logic is a faithful port of the original hard-coded analysis script.
@@ -48,6 +49,10 @@ analyze_one_group <- function(lh_long,
       sum(ref_one$Both_channels_zero_or_na, na.rm = TRUE) == nrow(ref_one))
 
     n_valid_tgt_lh <- sum(tgt_one$Paired_LH_Valid_Rep, na.rm = TRUE)
+    # 口径B qualifying counts (rule cases 3/5/6 only): L>0, H present (>=0)
+    n_qual_tgt_lh <- sum(tgt_one$Lpos_Hany_Valid_Rep, na.rm = TRUE)
+    n_tgt_high_pep_qual <- sum(tgt_one$High_Pep_LposHany_Rep, na.rm = TRUE)
+    n_tgt_single_pep_qual <- sum(tgt_one$Single_Pep_LposHany_Rep, na.rm = TRUE)
     n_tgt_high_pep_paired <- sum(tgt_one$High_Pep_Matched_Rep, na.rm = TRUE)
     n_tgt_single_pep_paired <- sum(tgt_one$Single_Pep_Matched_Rep, na.rm = TRUE)
 
@@ -55,43 +60,85 @@ analyze_one_group <- function(lh_long,
     n_tgt_high_pep_l_dom <- sum(tgt_one$High_Pep_L_Dominant_Rep, na.rm = TRUE)
     n_tgt_single_pep_l_dom <- sum(tgt_one$Single_Pep_L_Dominant_Rep, na.rm = TRUE)
 
-    # ---- Case determination ----
-    is_case1 <- (
-      n_valid_ref_lh >= params$min_valid_reps &&
-        n_valid_tgt_lh >= params$min_valid_reps &&
-        ((n_valid_tgt_lh == 3 && n_tgt_high_pep_paired >= params$min_support_reps_when_three_valid) ||
-           (n_valid_tgt_lh == 2 && n_tgt_high_pep_paired >= params$min_support_reps_when_two_valid))
+    # ---- Control per-replicate channel pattern (raw channels) ----
+    # 0 = not detected; H = Heavy only; L = Light only; B = both channels
+    ref_L_pos <- is.finite(ref_one$Light_raw) & ref_one$Light_raw > 0
+    ref_H_pos <- is.finite(ref_one$Heavy_raw) & ref_one$Heavy_raw > 0
+    n_ref_both <- sum(ref_L_pos & ref_H_pos)
+    n_ref_H_only <- sum(!ref_L_pos & ref_H_pos)
+    n_ref_L_only <- sum(ref_L_pos & !ref_H_pos)
+    n_ref_detect <- n_ref_both + n_ref_H_only + n_ref_L_only
+
+    # ---- Rule-case assignment (6-case scheme) ----
+    # 1: 000/00H/00L/00B  (no signal or a single unreliable detection)
+    # 2: 0HH/HHH/HHB      (H-dominant           -> Acquired-only)
+    # 3: 0LL/LLL/LLB      (L-baseline-dominant  -> Source-corrected)
+    # 4: 0LH/LHB/LLH/LHH  (H and L co-occur, no dominance -> Unclassified)
+    # 5: 0HB/0LB          (one B + one single-channel -> Source-corrected)
+    # 6: 0BB/HBB/LBB/BBB  (>=2 B replicates     -> Source-corrected)
+    rule_case <- dplyr::case_when(
+      n_ref_detect <= 1 ~ 1L,
+      n_ref_both >= 2 ~ 6L,
+      n_ref_H_only >= 2 && n_ref_L_only == 0L ~ 2L,
+      n_ref_L_only >= 2 && n_ref_H_only == 0L ~ 3L,
+      n_ref_H_only >= 1 && n_ref_L_only >= 1 ~ 4L,
+      n_ref_both == 1 && (n_ref_H_only + n_ref_L_only) == 1L ~ 5L,
+      TRUE ~ NA_integer_
     )
 
-    is_case2 <- (
-      n_valid_ref_lh >= params$min_valid_reps &&
-        n_valid_tgt_lh >= params$min_valid_reps &&
-        !is_case1 &&
-        ((n_valid_tgt_lh == 3 && n_tgt_single_pep_paired >= params$min_support_reps_when_three_valid) ||
-           (n_valid_tgt_lh == 2 && n_tgt_single_pep_paired >= 1))
-    )
+    # ---- target-side Heavy channel guard for Acquired-only (rule cases 1/2) ----
+    # rule case 1, control 000 (no detection): target must have H == 0 in ALL
+    #   replicates;
+    # rule case 1, control 00H/00L/00B (single detection): target may have
+    #   H > 0 in at most one replicate;
+    # rule case 2 (>=2 control H-only reps): target may have H > 0 in at most
+    #   one replicate.
+    n_tgt_H_pos <- sum(is.finite(tgt_one$Heavy_raw) & tgt_one$Heavy_raw > 0)
+    acq_h_ok <- if (rule_case == 1L) {
+      if (n_ref_detect == 0L) n_tgt_H_pos == 0L else n_tgt_H_pos <= 1L
+    } else if (rule_case == 2L) {
+      n_tgt_H_pos <= 1L
+    } else {
+      TRUE
+    }
 
-    is_case3 <- (
-      ref_control_absent &&
+    # ---- target-side support flags ----
+    # Acquired-only (control patterns 1/2): L-dominant replicates with peptide support
+    is_acq_l1 <- (
+      rule_case %in% c(1L, 2L) &&
+        acq_h_ok &&
         n_tgt_l_dom >= params$min_valid_reps &&
         ((n_tgt_l_dom == 3 && n_tgt_high_pep_l_dom >= params$min_support_reps_when_three_valid) ||
            (n_tgt_l_dom == 2 && n_tgt_high_pep_l_dom >= params$min_support_reps_when_two_valid))
     )
-
-    is_case4 <- (
-      ref_control_absent &&
+    is_acq_l2 <- (
+      rule_case %in% c(1L, 2L) &&
+        acq_h_ok &&
         n_tgt_l_dom >= params$min_valid_reps &&
-        !is_case3 &&
+        !is_acq_l1 &&
         ((n_tgt_l_dom == 3 && n_tgt_single_pep_l_dom >= params$min_support_reps_when_three_valid) ||
-           (n_tgt_l_dom == 2 && n_tgt_single_pep_l_dom >= 1))
+           (n_tgt_l_dom == 2 && n_tgt_single_pep_l_dom >= params$min_support_reps_when_two_valid))
+    )
+
+    # Source-corrected (control patterns 3/5/6): qualification (>=2 valid
+    # replicates) and peptide support use the 口径B set (L>0, H>=0); all
+    # statistics (medians, SD, CV, per-replicate excess support) remain on
+    # the paired H>0 set (valid_tgt_mask).
+    is_case1 <- (
+      n_qual_tgt_lh >= params$min_valid_reps &&
+        ((n_qual_tgt_lh == 3 && n_tgt_high_pep_qual >= params$min_support_reps_when_three_valid) ||
+           (n_qual_tgt_lh == 2 && n_tgt_high_pep_qual >= params$min_support_reps_when_two_valid))
+    )
+    is_case2 <- (
+      n_qual_tgt_lh >= params$min_valid_reps &&
+        !is_case1 &&
+        ((n_qual_tgt_lh == 3 && n_tgt_single_pep_qual >= params$min_support_reps_when_three_valid) ||
+           (n_qual_tgt_lh == 2 && n_tgt_single_pep_qual >= params$min_support_reps_when_two_valid))
     )
 
     assigned_case <- dplyr::case_when(
-      is_case1 ~ "Case 1",
-      is_case2 ~ "Case 2",
-      is_case3 ~ "Case 3",
-      is_case4 ~ "Case 4",
-      TRUE ~ "Other / Unassigned"
+      is.na(rule_case) ~ "Rule_case_uncovered",
+      TRUE ~ paste0("Rule_case_", rule_case)
     )
 
     # ---- quantitative calculations ----
@@ -119,8 +166,8 @@ analyze_one_group <- function(lh_long,
     est_serum_frac <- NA_real_
     serum_frac_cv <- NA_real_
 
-    if (is_case3 || is_case4 || ref_control_absent) {
-      # ---- control absent: acquired-only branches ----
+    if (rule_case %in% c(1L, 2L)) {
+      # ---- no reliable control baseline: acquired-only branches ----
       target_light_fraction <- safe_median(rx[tgt_one$Target_L_Dominant_Rep])
       tgt_sd_raw <- robust_sd(rx[tgt_one$Target_L_Dominant_Rep])
       if (!is.finite(tgt_sd_raw)) tgt_sd_raw <- global_fraction_sd_floor
@@ -135,23 +182,45 @@ analyze_one_group <- function(lh_long,
       )
 
       classification <- dplyr::case_when(
-        is_case3 ~ "Acquired-only (Level 1)",
-        is_case4 ~ "Acquired-only (Level 2)",
+        is_acq_l1 ~ "Acquired-only (Level 1)",
+        is_acq_l2 ~ "Acquired-only (Level 2)",
         TRUE ~ "Control_absent_other"
       )
-    } else if (n_valid_ref_lh >= params$min_valid_reps &&
-      n_valid_tgt_lh >= params$min_valid_reps) {
-      # ---- both control and target present: source-corrected branches ----
-      valid_ref_mask <- ref_one$Paired_LH_Valid_Rep
+    } else if (rule_case == 4L) {
+      # ---- H and L co-occur without dominance: Unclassified ----
+      classification <- "Unclassified"
+    } else if (rule_case %in% c(3L, 5L, 6L) &&
+      n_qual_tgt_lh >= params$min_valid_reps) {
+      # ---- control baseline present: source-corrected branches ----
       valid_tgt_mask <- tgt_one$Paired_LH_Valid_Rep
 
-      ref_heavy_frac_rep <- safe_fraction(H0, L0 + H0)
-      p0 <- safe_median(ref_heavy_frac_rep[valid_ref_mask])
-      baseline_light_fraction <- safe_median(r0[valid_ref_mask])
+      # Reference mask: paired control replicates when available (original
+      # standard, keeps historical results unchanged); otherwise fall back
+      # to all replicates with any control signal (rule cases 3/5).
+      if (n_valid_ref_lh >= params$min_valid_reps) {
+        ref_use_mask <- ref_one$Paired_LH_Valid_Rep
+        ref_light_fraction_use <- r0
+        ref_heavy_fraction_use <- safe_fraction(H0, L0 + H0)
+      } else {
+        ref_use_mask <- ref_L_pos | ref_H_pos
+        ref_light_fraction_use <- ifelse(
+          ref_use_mask,
+          safe_fraction(ref_one$Light_raw, ref_one$Light_raw + ref_one$Heavy_raw),
+          NA_real_
+        )
+        ref_heavy_fraction_use <- ifelse(
+          ref_use_mask,
+          safe_fraction(ref_one$Heavy_raw, ref_one$Light_raw + ref_one$Heavy_raw),
+          NA_real_
+        )
+      }
+
+      p0 <- safe_median(ref_heavy_fraction_use[ref_use_mask])
+      baseline_light_fraction <- safe_median(ref_light_fraction_use[ref_use_mask])
       target_light_fraction <- safe_median(rx[valid_tgt_mask])
       light_fraction_excess <- target_light_fraction - baseline_light_fraction
 
-      ref_sd_raw <- robust_sd(r0[valid_ref_mask])
+      ref_sd_raw <- robust_sd(ref_light_fraction_use[ref_use_mask])
       tgt_sd_raw <- robust_sd(rx[valid_tgt_mask])
       if (!is.finite(ref_sd_raw)) ref_sd_raw <- global_fraction_sd_floor
       if (!is.finite(tgt_sd_raw)) tgt_sd_raw <- global_fraction_sd_floor
@@ -167,35 +236,40 @@ analyze_one_group <- function(lh_long,
       )
 
       pooled_se <- sqrt(
-        (ref_sd_raw^2 / n_valid_ref_lh) +
-          (tgt_sd_raw^2 / n_valid_tgt_lh) +
+        (ref_sd_raw^2 / max(n_valid_ref_lh, 1L)) +
+          (tgt_sd_raw^2 / max(n_valid_tgt_lh, 1L)) +
           global_fraction_sd_floor^2
       )
-      if (is.finite(light_fraction_excess) && pooled_se > eps) {
+      if (is.finite(light_fraction_excess) && is.finite(pooled_se) &&
+        pooled_se > eps) {
         z_score <- light_fraction_excess / pooled_se
         prob_excess <- stats::pnorm(z_score)
       }
 
-      ref_upper_95 <- baseline_light_fraction +
-        1.96 * ref_sd_raw / sqrt(n_valid_ref_lh)
+      ref_upper_95 <- if (n_valid_ref_lh > 0) {
+        baseline_light_fraction + 1.96 * ref_sd_raw / sqrt(n_valid_ref_lh)
+      } else {
+        NA_real_
+      }
       tgt_lower_95 <- target_light_fraction -
         1.96 * tgt_sd_raw / sqrt(n_valid_tgt_lh)
       ci_sep <- is.finite(tgt_lower_95) && is.finite(ref_upper_95) &&
         tgt_lower_95 > ref_upper_95
 
       tgt_excess_rep <- rx - baseline_light_fraction
+      # 口径B: per-replicate excess support counted on paired H>0 reps only
       supporting_high_reps <- sum(is.finite(tgt_excess_rep) &
-        tgt_excess_rep >= high_threshold)
+        tgt_one$Paired_LH_Valid_Rep & tgt_excess_rep >= high_threshold)
       supporting_med_reps <- sum(is.finite(tgt_excess_rep) &
-        tgt_excess_rep >= medium_threshold)
+        tgt_one$Paired_LH_Valid_Rep & tgt_excess_rep >= medium_threshold)
 
       high_supp_rule <- get_support_rule(
-        n_valid_tgt_lh, supporting_high_reps,
+        n_qual_tgt_lh, supporting_high_reps,
         params$min_support_reps_when_three_valid,
         params$min_support_reps_when_two_valid
       )
       med_supp_rule <- get_support_rule(
-        n_valid_tgt_lh, supporting_med_reps,
+        n_qual_tgt_lh, supporting_med_reps,
         params$min_support_reps_when_three_valid,
         params$min_support_reps_when_two_valid
       )
@@ -227,9 +301,9 @@ analyze_one_group <- function(lh_long,
       )
 
       classification <- dplyr::case_when(
-        is_case1 && strong_quant && ci_sep ~ "Source-corrected, high confidence",
+        is_case1 && strong_quant ~ "Source-corrected, high confidence",
         is_case1 && med_quant ~ "Source-corrected, medium confidence",
-        is_case2 && strong_quant && ci_sep ~
+        is_case2 && strong_quant ~
           "Source-corrected, single-peptide strong candidate",
         is_case2 && med_quant ~
           "Source-corrected, single-peptide candidate",
@@ -238,11 +312,7 @@ analyze_one_group <- function(lh_long,
         TRUE ~ "Ambiguous"
       )
     } else {
-      classification <- ifelse(
-        n_valid_ref_lh < params$min_valid_reps,
-        "Control_missing",
-        "Target_group_missing"
-      )
+      classification <- "Target_group_missing"
     }
 
     peptide_level <- dplyr::case_when(
@@ -255,7 +325,7 @@ analyze_one_group <- function(lh_long,
         "Acquired-only (Level 2)",
         "Source-corrected, single-peptide strong candidate",
         "Source-corrected, single-peptide candidate"
-      ) ~ "Level 2 (1 unique peptide)",
+      ) ~ "Level 2 (>=1 unique peptide)",
       TRUE ~ NA_character_
     )
 
@@ -267,6 +337,7 @@ analyze_one_group <- function(lh_long,
       Peptide_Evidence_Level = peptide_level,
 
       Target_Both_LH_Valid_Reps = n_valid_tgt_lh,
+      Target_LposHany_Valid_Reps = n_qual_tgt_lh,
       Control_Both_LH_Valid_Reps = n_valid_ref_lh,
 
       Target_L_Dominant_Reps = n_tgt_l_dom,
@@ -276,6 +347,11 @@ analyze_one_group <- function(lh_long,
       Target_Single_Pep_Paired_Reps = n_tgt_single_pep_paired,
 
       Control_Is_Absent = ref_control_absent,
+      Control_Rule_Case = rule_case,
+      Control_n_detect_reps = n_ref_detect,
+      Control_n_H_only_reps = n_ref_H_only,
+      Control_n_L_only_reps = n_ref_L_only,
+      Control_n_Both_reps = n_ref_both,
 
       UCEV_heavy_labeling_p0 = p0,
       UCEV_baseline_Light_fraction = baseline_light_fraction,

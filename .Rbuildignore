@@ -4,3 +4,7 @@
 ^\.Rproj\.user$
 ^README\.md$
 ^\.workbuddy$
+^\.trae-html-share-packages$
+^\.screenshots$
+^\.Rhistory$
+^\.RData$

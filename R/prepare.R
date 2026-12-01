@@ -174,6 +174,19 @@ prepare_long_data <- function(raw_data,
         is.finite(Light_raw) & Light_raw > 0 &
           is.finite(Heavy_raw) & Heavy_raw > 0,
 
+      # 口径B qualifying flag (rule cases 3/5/6): Light detected, Heavy channel
+      # present in the data (may be 0). Used ONLY for the >=2-valid-replicate
+      # qualification threshold and peptide-support counting; medians, CV and
+      # per-replicate excess support are still computed on Paired_LH_Valid_Rep.
+      Lpos_Hany_Valid_Rep =
+        is.finite(Light_raw) & Light_raw > 0 & is.finite(Heavy_raw),
+
+      High_Pep_LposHany_Rep =
+        Lpos_Hany_Valid_Rep & is.finite(Peptides_raw) & Peptides_raw >= 2,
+
+      Single_Pep_LposHany_Rep =
+        Lpos_Hany_Valid_Rep & is.finite(Peptides_raw) & Peptides_raw >= 1,
+
       Target_L_Dominant_Rep =
         is.finite(Light_raw) & Light_raw > 0 &
           (is.na(Heavy_raw) | Heavy_raw == 0 |
@@ -187,14 +200,17 @@ prepare_long_data <- function(raw_data,
       High_Pep_Matched_Rep =
         Paired_LH_Valid_Rep & is.finite(Peptides_raw) & Peptides_raw >= 2,
 
+      # 用户肽段规则（2026-12定稿）：Level 1 = 至少2个重复 >=2 unique peptides；
+      # Level 2 = 至少2个重复 >=1 unique peptides 且不满足Level 1。
+      # "Single_Pep_*"标志按规则语义计 >=1 肽的重复（命名保留以兼容下游）
       Single_Pep_Matched_Rep =
-        Paired_LH_Valid_Rep & is.finite(Peptides_raw) & Peptides_raw == 1,
+        Paired_LH_Valid_Rep & is.finite(Peptides_raw) & Peptides_raw >= 1,
 
       High_Pep_L_Dominant_Rep =
         Target_L_Dominant_Rep & is.finite(Peptides_raw) & Peptides_raw >= 2,
 
       Single_Pep_L_Dominant_Rep =
-        Target_L_Dominant_Rep & is.finite(Peptides_raw) & Peptides_raw == 1,
+        Target_L_Dominant_Rep & is.finite(Peptides_raw) & Peptides_raw >= 1,
 
       Light = ifelse(Paired_LH_Valid_Rep | Target_L_Dominant_Rep, Light_raw, NA_real_),
       Heavy = ifelse(
