@@ -1,0 +1,224 @@
+---
+title: "SILAC-Based Proteomic Source Attribution and EV-PC Protein Classification"
+author: "Xueli Xu"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    theme: cosmo
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: show
+    df_print: kable
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 5.5, fig.align = "center")
+```
+
+# Overview
+
+This report reproduces the full Heavy/Light isotope-based serum-source
+analysis using the **`serumsource`** R package. The entire computation runs
+in **one line**, and all downstream outputs (plots, tables, report) run in
+**one more line**.
+
+The core question per protein: **is this EV protein really carried by serum,
+or is it just background / residual EV material?**
+
+# The whole analysis in two lines
+
+```{r two-lines, eval=FALSE}
+library(serumsource)
+
+# 1. Core computation (no I/O) -- one call
+core <- run_core_analysis(input_file = "EV_PC_corona_dataset.xlsx")
+
+# 2. Downstream: plots + CSV/XLSX + Markdown report -- one call
+source("downstream/downstream_analysis.R")
+run_downstream_analysis(core_result = core,
+                        input_file  = "EV_PC_corona_dataset.xlsx",
+                        output_dir  = "output")
+```
+
+Everything below is the result of these two lines.
+
+# Configuration
+
+All arguments have sensible defaults for the example EV-PC dataset. Here we make them
+explicit for clarity:
+
+```{r configuration}
+library(serumsource)
+suppressPackageStartupMessages(library(dplyr))
+library(knitr)
+
+input_file      <- "EV_PC_corona_dataset.xlsx"
+sheet_name      <- 1
+sample_info     <- build_sample_info()
+reference_group <- "UCEV"
+target_groups   <- NULL          # auto = all groups except UCEV
+params          <- serum_source_params()
+annotation_cols <- c(protein_ids = "Protein IDs",
+                     representative_id = "Representative ID",
+                     protein_names = "Protein names",
+                     gene_names = "Gene names",
+                     in_house_db = "In_house_serum_annotation",
+                     plasma_atlas_db = "Human_plasma_PeptideAtlas_annotation")
+output_dir      <- "output"
+dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+
+# Thresholds (defaults)
+data.frame(Parameter = names(params), Value = as.character(unlist(params))) %>%
+  kable(caption = "Threshold parameters (serum_source_params defaults)")
+```
+
+# Run Core Analysis
+
+One call reads the workbook, builds the long table, estimates the UCEV
+background, classifies every target group and performs source correction.
+
+```{r run-core}
+core <- run_core_analysis(
+  input_file      = input_file,
+  sheet_name      = sheet_name,
+  sample_info     = sample_info,
+  reference_group = reference_group,
+  target_groups   = target_groups,
+  params          = params,
+  annotation_cols = annotation_cols
+)
+
+cat("Proteins:        ", nrow(core$annotation), "\n")
+cat("Comparisons:     ", length(unique(core$results$comparison)), "\n")
+cat("Global SD floor: ", round(core$global_fraction_sd_floor, 4), "\n")
+```
+
+Returned list elements:
+
+```{r core-elements}
+data.frame(Element = names(core)) %>%
+  kable(caption = "List elements returned by run_core_analysis()")
+```
+
+Now load the downstream script for plotting helpers (used below):
+
+```{r load-downstream}
+source(file.path("..", "..", "downstream", "downstream_analysis.R"))
+```
+
+# Sample Metadata
+
+```{r sample-metadata}
+kable(sample_info, caption = "Sample metadata and experimental group design")
+```
+
+# Classification Summary
+
+Protein counts per comparison and classification category.
+
+```{r classification-summary-table}
+kable(core$case_summary, caption = "Protein classification counts by comparison",
+      row.names = FALSE)
+```
+
+```{r classification-summary-plot, fig.cap = "Stacked bar chart of classification counts per comparison"}
+plot_classification_summary(core$case_summary)
+```
+
+# Primary Serum-derived Proteins
+
+The four strong-evidence categories (source-corrected high/medium confidence
+and single-peptide candidates):
+
+```{r primary-categories}
+cat(paste(primary_serum_categories(), collapse = "\n"), "\n")
+cat("\nPrimary serum-derived proteins:", nrow(core$primary_serum), "\n")
+```
+
+```{r primary-head}
+core$primary_serum %>%
+  select(comparison, Protein_Row_ID, Gene_names, classification,
+         Light_fraction_excess, estimated_serum_fraction, Database_evidence) %>%
+  head(20) %>%
+  kable(caption = "Top 20 primary serum-derived proteins")
+```
+
+## Light-fraction excess distribution
+
+```{r excess-distribution, fig.cap = "Light-fraction excess over UCEV background; primary categories highlighted"}
+plot_excess_distribution(core$results)
+```
+
+## Estimated serum fractions
+
+```{r serum-fraction, fig.cap = "Source-corrected serum fraction estimates for primary categories"}
+plot_serum_fraction(core$results)
+```
+
+## Excess vs statistical significance
+
+```{r excess-vs-probability, fig.cap = "Volcano-style plot: Light-fraction excess vs P(excess is real)"}
+plot_excess_vs_probability(core$results, label_top_n = 15)
+```
+
+# Database Evidence
+
+```{r database-evidence, fig.cap = "Database-evidence composition of primary serum-derived proteins"}
+plot_database_evidence(core$primary_serum)
+```
+
+```{r database-summary-table}
+kable(core$database_summary, caption = "Database-annotation summary by comparison",
+      row.names = FALSE)
+```
+
+# Excess Heatmap
+
+```{r excess-heatmap, fig.width = 10, fig.height = 8, fig.cap = "Heatmap of Light-fraction excess for top proteins across comparisons"}
+plot_excess_heatmap(core$results, top_n = 40)
+```
+
+# Calibrated Serum Light Intensity
+
+`all_merged` adds `Serum_L_Calibrated_<sample>` columns, converting each
+replicate's excess into calibrated serum Light intensity units.
+
+```{r calibrated-preview}
+cal_cols <- grep("^Serum_L_Calibrated", names(core$all_merged), value = TRUE)
+cat("Calibrated columns added:", length(cal_cols), "\n")
+core$all_merged %>%
+  select(Protein_Row_ID, Gene_names, all_of(cal_cols[1:min(4, length(cal_cols))])) %>%
+  head(10) %>%
+  kable(caption = "Preview of calibrated serum Light intensity (first 4 samples)")
+```
+
+# Save Outputs
+
+One call writes all CSV tables, the XLSX workbook and the Markdown report.
+
+```{r save-outputs}
+run_downstream_analysis(
+  core_result     = core,
+  input_file      = input_file,
+  output_dir      = output_dir,
+  sample_info     = sample_info,
+  reference_group = reference_group,
+  target_groups   = target_groups,
+  params          = params,
+  make_plots      = FALSE,
+  save_outputs    = TRUE,
+  write_report    = FALSE,
+  render_notebook = FALSE
+)
+
+cat("Output files (", length(list.files(output_dir, recursive = TRUE)), "):\n", sep = "")
+print(list.files(output_dir, recursive = TRUE))
+```
+
+# Session Info
+
+```{r session-info}
+sessionInfo()
+```
