@@ -25,7 +25,9 @@
 #'   [prepare_long_data()] mapping logical annotation keys to workbook column
 #'   names (defaults match the NP_1 MaxQuant workbook).
 #' @param na character vector of values to treat as missing when reading the
-#'   workbook (passed to [read_input_data()]).
+#'   workbook
+#' @param assign_case_fn user-supplied case-assignment function, passed
+#'   through to [analyze_one_group()] (required; see there for the contract)
 #' @return a list with elements `lh_long`, `annotation`, `data_converted`,
 #'   `ucev_sd`, `global_fraction_sd_floor`, `results` (all comparisons,
 #'   without calibrated columns), `all_merged` (with calibrated columns),
@@ -45,7 +47,8 @@ run_core_analysis <- function(input_file,
                                 in_house_db = "In_house_db",
                                 plasma_atlas_db = "Plasma_Altas_db"
                               ),
-                              na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!")) {
+                              na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!"),
+                              assign_case_fn = NULL) {
   # Auto-infer target groups from the sample mapping if not supplied
   if (is.null(target_groups)) {
     all_groups <- unique(sample_info$group)
@@ -87,6 +90,7 @@ run_core_analysis <- function(input_file,
     message("--> Processing: ", comparison_name)
 
     cmp_results <- analyze_one_group(
+      assign_case_fn = assign_case_fn,
       lh_long = prepared$lh_long,
       annotation_data = prepared$annotation,
       reference_group = reference_group,

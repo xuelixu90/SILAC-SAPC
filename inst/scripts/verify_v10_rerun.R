@@ -61,7 +61,8 @@ ucev <- compute_ucev_background(prepared$lh_long, "UCEV",
 for (tgt in setdiff(unique(sample_info$group), "UCEV")) {
   message("--> VERIFY [", which_run, "] ", tgt)
   cmp <- analyze_one_group(prepared$lh_long, prepared$annotation,
-    "UCEV", tgt, params, ucev$global_fraction_sd_floor)
+    "UCEV", tgt, params, ucev$global_fraction_sd_floor,
+    assign_case_fn = assign_rule_case_3rep)
   full <- calibrate_serum_light(cmp, prepared$data_converted,
     sample_info, tgt, "UCEV")
   write.csv(full, file.path(out_dir, paste0(tgt, "_vs_UCEV_all", suffix, ".csv")),

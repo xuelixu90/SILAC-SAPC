@@ -25,12 +25,13 @@ really carried by serum, or is it just background / residual EV material?**
 > notebook live in a separate downstream script:
 > [`downstream/downstream_analysis.R`](downstream/downstream_analysis.R).
 
-> **Control rule-case assignment**: the shipped case assignment
-> (`R/rule_case_3rep_local.R`) reflects the authors' 3-replicate design and
-> is **not part of the public package**. Everything downstream is
-> replicate-count agnostic — adapt the case assignment to your own
-> replicate design and the rest of the pipeline works unchanged
-> (see Section 4.3).
+> **Control rule-case assignment is user-supplied.** How control patterns
+> map to rule cases depends on your experiment design, so the package ships
+> **no** case-assignment rule. You pass your own `assign_case_fn` to
+> `analyze_one_group()` / `run_core_analysis()`; the contract is
+> `function(ref_one, params)` returning a list with `rule_case` (integer
+> 1-4) plus the control channel counts. Everything downstream is
+> replicate-count agnostic (see Section 4.3).
 
 ---
 
@@ -166,6 +167,7 @@ print(core$case_summary, n = 100)
 | `params` | `serum_source_params()` | Loosen/tighten thresholds (Section 7) |
 | `annotation_cols` | NP_1 column names | Your workbook uses different column names |
 | `na` | MaxQuant NA strings | Other missing-value codes in your table |
+| `assign_case_fn` | (required) | Your case-assignment function — see the note at the top and Section 4.3 |
 
 `annotation_cols` is the one to watch for new datasets - it maps logical
 keys to the actual column names in **your** workbook. Only `protein_ids`,
@@ -273,8 +275,8 @@ The combination maps to one of four rule cases:
 | 3 | Both channels reliably detected | Source-corrected |
 | 4 | Labeling failure or conflict — all remaining patterns | Unclassified |
 
-> The case assignment is design-specific (the shipped version targets
-> 3 replicates) and kept out of the public package; the downstream
+> The case assignment is design-specific and supplied by the user via
+> `assign_case_fn`; the downstream
 > computation only consumes the case number.
 
 **Step 2 — Acquired-only (cases 1/2).** Case 1 applies a Heavy-channel
@@ -358,9 +360,20 @@ si   <- build_sample_info()                # 2. sample->group mapping (en dash n
 prep <- prepare_long_data(raw, si)         # 3. long table + annotation
 bg   <- compute_ucev_background(prep$lh_long)  # 4. background noise floor
 
-r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 5. classify one group
+# 5. your own case-assignment rule (design-specific; not shipped with the
+#    package). Must return rule_case (1-4) + the control channel counts:
+my_assign_case <- function(ref_one, params) {
+  # ... your design-specific control-pattern logic ...
+  list(rule_case       = ...,        # integer 1-4
+       ref_L_pos       = ..., ref_H_pos = ...,
+       n_ref_both      = ..., n_ref_H_only = ...,
+       n_ref_L_only    = ..., n_ref_detect = ...)
+}
+
+r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 6. classify one group
                         "UCEV", "UCEVPC",
-                        global_fraction_sd_floor = bg$global_fraction_sd_floor)
+                        global_fraction_sd_floor = bg$global_fraction_sd_floor,
+                        assign_case_fn = my_assign_case)
 ```
 
 ## 6. Exported Core Functions

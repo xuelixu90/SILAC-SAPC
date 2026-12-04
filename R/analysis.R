@@ -17,6 +17,12 @@
 #' @param params parameters from [serum_source_params()]
 #' @param global_fraction_sd_floor background SD floor from
 #'   [compute_ucev_background()]
+#' @param assign_case_fn user-supplied case-assignment function. The control
+#'   rule-case scheme is design-specific and deliberately NOT part of this
+#'   package: pass `function(ref_one, params)` returning a list with
+#'   `rule_case` (integer 1-4) plus the control channel counts consumed
+#'   downstream (`ref_L_pos`, `ref_H_pos`, `n_ref_both`, `n_ref_H_only`,
+#'   `n_ref_L_only`, `n_ref_detect`)
 #' @return tibble with one row per protein and all statistics
 #' @export
 analyze_one_group <- function(lh_long,
@@ -24,7 +30,9 @@ analyze_one_group <- function(lh_long,
                               reference_group,
                               target_group,
                               params = serum_source_params(),
-                              global_fraction_sd_floor = params$minimum_fraction_sd_floor) {
+                              global_fraction_sd_floor =
+                                params$minimum_fraction_sd_floor,
+                              assign_case_fn = NULL) {
   eps <- params$eps
   comparison_name <- paste0(target_group, "_vs_", reference_group)
 
@@ -60,12 +68,21 @@ analyze_one_group <- function(lh_long,
     n_tgt_high_pep_l_dom <- sum(tgt_one$High_Pep_L_Dominant_Rep, na.rm = TRUE)
     n_tgt_single_pep_l_dom <- sum(tgt_one$Single_Pep_L_Dominant_Rep, na.rm = TRUE)
 
-    # ---- Control rule-case assignment (3-replicate design, LOCAL ONLY) ----
-    # assign_rule_case_3rep() lives in rule_case_3rep_local.R, which is
-    # .gitignore'd and not part of the public package: the case-assignment
-    # scheme is specific to our 3-replicate control design. Downstream
-    # computation is replicate-count agnostic and only uses `rule_case`.
-    rc <- assign_rule_case_3rep(ref_one, params)
+    # ---- Control rule-case assignment (user-supplied, design-specific) ----
+    # The package ships NO case-assignment rule: control patterns are
+    # experiment-design specific. Callers pass their own `assign_case_fn`.
+    # The only contract is the returned list: `rule_case` (integer 1-4)
+    # selects the downstream branch (1/2 -> Acquired-only, 3 ->
+    # Source-corrected, 4 -> Unclassified); the channel counts are plain
+    # bookkeeping carried into the output columns.
+    if (is.null(assign_case_fn)) {
+      stop("`assign_case_fn` is required: supply function(ref_one, params) ",
+           "returning a list with `rule_case` (integer 1-4) and the control ",
+           "channel counts (ref_L_pos, ref_H_pos, n_ref_both, n_ref_H_only, ",
+           "n_ref_L_only, n_ref_detect). See ?analyze_one_group.",
+           call. = FALSE)
+    }
+    rc <- assign_case_fn(ref_one, params)
     ref_L_pos <- rc$ref_L_pos
     ref_H_pos <- rc$ref_H_pos
     n_ref_both <- rc$n_ref_both

@@ -14,7 +14,8 @@ run_core_analysis(
   annotation_cols = c(protein_ids = "Protein IDs", representative_id =
     "Representative ID", protein_names = "Protein names", gene_names = "Gene names",
     in_house_db = "In_house_db", plasma_atlas_db = "Plasma_Altas_db"),
-  na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!")
+  na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!"),
+  assign_case_fn = NULL
 )
 }
 \arguments{
@@ -38,7 +39,10 @@ groups are taken from `sample_info` excluding this group when
 names (defaults match the NP_1 MaxQuant workbook).}
 
 \item{na}{character vector of values to treat as missing when reading the
-workbook (passed to [read_input_data()]).}
+workbook}
+
+\item{assign_case_fn}{user-supplied case-assignment function, passed
+through to [analyze_one_group()] (required; see there for the contract)}
 }
 \value{
 a list with elements `lh_long`, `annotation`, `data_converted`,

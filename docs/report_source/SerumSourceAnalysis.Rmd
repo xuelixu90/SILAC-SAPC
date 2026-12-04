@@ -32,8 +32,10 @@ or is it just background / residual EV material?**
 ```{r two-lines, eval=FALSE}
 library(serumsource)
 
-# 1. Core computation (no I/O) -- one call
-core <- run_core_analysis(input_file = "EV_PC_corona_dataset.xlsx")
+# 1. Core computation (no I/O) -- one call (assign_case_fn: your own
+#    design-specific case-assignment rule; not shipped with the package)
+core <- run_core_analysis(input_file = "EV_PC_corona_dataset.xlsx",
+                          assign_case_fn = your_assign_case_function)
 
 # 2. Downstream: plots + CSV/XLSX + Markdown report -- one call
 source("downstream/downstream_analysis.R")
@@ -69,6 +71,18 @@ annotation_cols <- c(protein_ids = "Protein IDs",
 output_dir      <- "output"
 dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
 
+# Case assignment (design-specific, not shipped with the package):
+# use the authors' local 3-replicate rule when present, otherwise a
+# user-supplied assign_case_fn is required.
+local_rules <- file.path("..", "..", "R", "rule_case_3rep_local.R")
+if (file.exists(local_rules)) {
+  source(local_rules, encoding = "UTF-8")
+} else if (!exists("assign_rule_case_3rep")) {
+  stop("No case-assignment function found: R/rule_case_3rep_local.R is ",
+       "local-only. Supply your own `assign_case_fn` to run_core_analysis().")
+}
+assign_case_fn <- assign_rule_case_3rep
+
 # Thresholds (defaults)
 data.frame(Parameter = names(params), Value = as.character(unlist(params))) %>%
   kable(caption = "Threshold parameters (serum_source_params defaults)")
@@ -87,7 +101,8 @@ core <- run_core_analysis(
   reference_group = reference_group,
   target_groups   = target_groups,
   params          = params,
-  annotation_cols = annotation_cols
+  annotation_cols = annotation_cols,
+  assign_case_fn  = assign_case_fn
 )
 
 cat("Proteins:        ", nrow(core$annotation), "\n")

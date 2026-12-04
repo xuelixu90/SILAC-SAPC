@@ -1,67 +1,31 @@
 # ============================================================================
-# Tests for the current (v9) serum-source classification rules.
+# Tests for the serum-source classification rules (see helper-case-fn.R).
 # Authoritative implementation: R/analysis.R + R/prepare.R (do not regress).
 #
-# Rule summary under test:
-#   * control replicates typed per replicate from raw channels
-#     (0 = not detected, H = Heavy only, L = Light only, B = both);
-#     3-replicate combinations map to six ordered rule cases
-#   * Acquired-only (cases 1/2) target Heavy-channel guard:
-#     - case 1 (000/00H/00L/00B): target Heavy > 0 in at most one replicate
-#     - case 2: no constraint (N/A in the rule table)
+# Rule summary under test (control patterns are typed per replicate from the
+# raw channels: 0 = not detected, H = Heavy only, L = Light only, B = both;
+# the case assignment itself is user-supplied via `assign_case_fn`):
+#   * Acquired-only (rule cases 1/2):
+#     - case 1: target Heavy > 0 in at most one replicate
+#     - case 2: no Heavy constrainttraint (N/A in the rule table)
 #   * Acquired-only levels: >=2 Light-dominant target replicates;
 #     Level 1 needs enough L-dominant reps with >=2 unique peptides,
 #     Level 2 needs enough with >=1 unique peptide (>=1, not ==1)
 #   * case 1 uses the strict 0.70 dominance set; case 2 the loose set
-#     (L/(L+H) >= 0.10); an HHB control additionally requires the B
-#     replicate's Heavy fraction >= 0.95, otherwise Unclassified
-#   * case 4 (>=2 L-only / H+L conflict / 1B+single-channel) -> Unclassified;
-#   * Source-corrected (case 3 only): qualification (>=2 valid reps) and
-#     peptide support on the 口径B set (Light > 0, Heavy present, may be 0);
-#     all statistics on paired Heavy > 0 replicates only
+#     (L/(L+H) >= 0.10); the optional HHB gate (Heavy fraction of the
+#     control B replicate) is a case-assignment detail, default off
+#   * case 4 (labeling failure / conflict) -> Unclassified;
+#   * Source-corrected (case 3): qualification (>=2 valid reps) and
+#     peptide support on the qualifying set (Light > 0, Heavy present,
+#     may be 0); statistics default to the same set
 #   * no baseline -> Target_group_missing
 #   * thresholds: max(0.05, 3*sigma) high / max(0.05, 2*sigma) medium with
 #     sigma = max(control robust SD, 0.02); high confidence also needs
 #     serum-fraction CV <= 0.50
 # ============================================================================
 
-# ---- Mini synthetic dataset mirroring the real workbook structure ----------
-make_mini_data <- function() {
-  tibble::tibble(
-    `Protein IDs` = c("P_ALB", "P_RES", "P_ACQ"),
-    `Representative ID` = c("P_ALB", "P_RES", "P_ACQ"),
-    `Protein names` = c("Albumin", "Residual", "Acquired"),
-    `Gene names` = c("ALB", "RES", "ACQ"),
-    In_house_db = c("in_house_serum", NA, NA),
-    Plasma_Altas_db = c("PA001", NA, "PA003"),
-    # control group CTR, 2 reps
-    "Intensity L C1" = c(1000, 1000, NA),
-    "Intensity H C1" = c(500, 500, NA),
-    "Intensity L C2" = c(1100, 950, NA),
-    "Intensity H C2" = c(550, 480, NA),
-    # target group TGT, 2 reps
-    "Intensity L T1" = c(2000, 1000, 1500),
-    "Intensity H T1" = c(400, 480, NA),
-    "Intensity L T2" = c(2100, 980, 1400),
-    "Intensity H T2" = c(420, 500, NA),
-    "Unique peptides C1" = c(5, 5, NA),
-    "Unique peptides C2" = c(5, 5, NA),
-    "Unique peptides T1" = c(5, 5, 3),
-    "Unique peptides T2" = c(5, 5, 3)
-  )
-}
-
-make_mini_sample_info <- function() {
-  tibble::tibble(
-    sample_id = c("C1", "C2", "T1", "T2"),
-    group = c("CTR", "CTR", "TGT", "TGT"),
-    light_column = paste("Intensity L", c("C1", "C2", "T1", "T2")),
-    heavy_column = paste("Intensity H", c("C1", "C2", "T1", "T2")),
-    peptide_column = paste("Unique peptides", c("C1", "C2", "T1", "T2"))
-  )
-}
-
-# ---- Flexible 3-vs-3 scenario builder for the v9 rule tests ----------------
+# ---- Flexible 3-vs-3 scenario builder for the rule tests -------------------
+# (make_mini_data() / make_mini_sample_info() live in helper-data.R)
 # Control channel-pattern primitives: c(Light, Heavy); NA intensity = absent
 nn <- c(NA_real_, NA_real_)  # 0 : not detected
 hh <- c(NA_real_, 500)       # H : Heavy only
@@ -114,7 +78,7 @@ make_rule_sample_info <- function() {
 # Prepare + analyze one 3-vs-3 scenario table
 run_rule_analysis <- function(specs, params = serum_source_params()) {
   prep <- prepare_long_data(make_rule_data(specs), make_rule_sample_info())
-  analyze_one_group(
+  ag(
     prep$lh_long, prep$annotation, "CTL", "TGT",
     params = params,
     global_fraction_sd_floor = 0.02
@@ -211,7 +175,7 @@ test_that("optional annotation columns can be omitted", {
   tmp_xlsx <- tempfile(fileext = ".xlsx")
   on.exit(unlink(tmp_xlsx), add = TRUE)
   writexl::write_xlsx(list(Sheet1 = mini_min), path = tmp_xlsx)
-  res <- run_core_analysis(
+  res <- rca(
     input_file = tmp_xlsx,
     sample_info = make_mini_sample_info(),
     reference_group = "CTR",
@@ -571,7 +535,7 @@ test_that("1 B + one single-channel control (case 4) is Unclassified", {
 test_that("analyze_one_group classifies mini proteins correctly", {
   prep <- prepare_long_data(make_mini_data(), make_mini_sample_info())
   bg <- compute_ucev_background(prep$lh_long, "CTR")
-  res <- analyze_one_group(
+  res <- ag(
     prep$lh_long, prep$annotation, "CTR", "TGT",
     global_fraction_sd_floor = bg$global_fraction_sd_floor
   )
@@ -615,12 +579,11 @@ test_that("analyze_one_group classifies mini proteins correctly", {
 test_that("calibrate_serum_light adds calibrated columns", {
   prep <- prepare_long_data(make_mini_data(), make_mini_sample_info())
   bg <- compute_ucev_background(prep$lh_long, "CTR")
-  res <- analyze_one_group(
+  full <- calibrate_serum_light(ag(
     prep$lh_long, prep$annotation, "CTR", "TGT",
     global_fraction_sd_floor = bg$global_fraction_sd_floor
-  )
-  full <- calibrate_serum_light(res, prep$data_converted,
-                                make_mini_sample_info(), "TGT", "CTR")
+  ), prep$data_converted,
+    make_mini_sample_info(), "TGT", "CTR")
   expect_true("Serum_L_Calibrated T1" %in% names(full))
   expect_true("Serum_L_Calibrated T2" %in% names(full))
 
@@ -634,7 +597,7 @@ test_that("run_core_analysis returns the full computed result list", {
   on.exit(unlink(tmp_xlsx), add = TRUE)
   writexl::write_xlsx(list(Sheet1 = make_mini_data()), path = tmp_xlsx)
 
-  res <- run_core_analysis(
+  res <- rca(
     input_file = tmp_xlsx,
     sample_info = make_mini_sample_info(),
     reference_group = "CTR",

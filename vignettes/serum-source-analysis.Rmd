@@ -56,11 +56,14 @@ channels); the combination maps to one of four rule cases:
 - **p0 source correction** then turns the excess into an estimated serum
   fraction (0-1) per protein.
 
-> The control rule-case assignment shipped with this package reflects the
-> authors' 3-replicate design and is kept as a local template
-> (`R/rule_case_3rep_local.R`). The downstream computation is
-> replicate-count agnostic: adapt the case assignment to your own replicate
-> design and the rest of the pipeline works unchanged.
+> The control rule-case assignment is design-specific and **not shipped
+> with the package**: pass your own `assign_case_fn` to
+> `analyze_one_group()` / `run_core_analysis()`. The function receives the
+> control replicates of one protein plus `params` and returns a list with
+> `rule_case` (integer 1-4) plus the control channel counts. The
+> downstream computation is replicate-count agnostic: only the case number
+> drives the branches, so any design-specific assignment plugs in
+> unchanged.
 
 The package does the **computation only**. Plots, CSV/XLSX output, the
 Markdown report and the notebook are provided by a separate downstream
@@ -70,7 +73,8 @@ script (`downstream/downstream_analysis.R`).
 
 ```{r real-data, eval = FALSE}
 core <- run_core_analysis(
-  input_file = "path/to/MaxQuant_annotated_with_total.xlsx"
+  input_file = "path/to/MaxQuant_annotated_with_total.xlsx",
+  assign_case_fn = your_assign_case_function  # required; see above
 )
 # core$results        : per-protein classification (all comparisons)
 # core$all_merged     : results with calibrated Serum_L columns
@@ -124,8 +128,27 @@ classify the target group:
 ```{r pipeline}
 prep <- prepare_long_data(mini, si)
 bg   <- compute_ucev_background(prep$lh_long, "CTR")
+
+# Simplified toy assignment for this mini example — users plug in their own
+# design-specific rule. Contract: function(ref_one, params) returning a list
+# with rule_case (1-4) and the control channel counts.
+assign_case_example <- function(ref_one, params) {
+  ref_L_pos <- is.finite(ref_one$Light_raw) & ref_one$Light_raw > 0
+  ref_H_pos <- is.finite(ref_one$Heavy_raw) & ref_one$Heavy_raw > 0
+  n_both    <- sum(ref_L_pos & ref_H_pos)
+  list(
+    rule_case    = if (n_both >= 1) 3L else 1L,
+    ref_L_pos    = ref_L_pos, ref_H_pos = ref_H_pos,
+    n_ref_both   = n_both,
+    n_ref_H_only = sum(!ref_L_pos & ref_H_pos),
+    n_ref_L_only = sum(ref_L_pos & !ref_H_pos),
+    n_ref_detect = sum(ref_L_pos | ref_H_pos)
+  )
+}
+
 res  <- analyze_one_group(prep$lh_long, prep$annotation, "CTR", "TGT",
-                          global_fraction_sd_floor = bg$global_fraction_sd_floor)
+                          global_fraction_sd_floor = bg$global_fraction_sd_floor,
+                          assign_case_fn = assign_case_example)
 
 res %>%
   dplyr::select(Protein_Row_ID, assigned_case, Control_Rule_Case,
