@@ -28,7 +28,11 @@ cmp_results joined with raw intensity columns and the calibrated
   serum Light columns
 }
 \description{
-Subtracts the UCEV baseline Light fraction from each target replicate and
-converts the excess back to intensity units, adding one
-`Serum_L_Calibrated_<sample>` column per target replicate.
+Converts each target replicate into a serum Light intensity, adding one
+`Serum_L_Calibrated_<sample>` column per target replicate. No control
+baseline (Acquired-only branches): the raw Light intensity is kept as-is.
+Control baseline present (Source-corrected): the UCEV baseline Light
+fraction is subtracted and the excess is converted back to intensity
+units; replicates without a Light signal contribute 0, so the calibrated
+columns carry no NA whenever a baseline exists.
 }

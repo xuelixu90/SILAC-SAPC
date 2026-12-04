@@ -624,6 +624,41 @@ test_that("calibrate_serum_light adds calibrated columns", {
   expect_equal(acq[["Serum_L_Calibrated T1"]], 1500)
 })
 
+test_that("calibrated columns carry no unexpected NA", {
+  prep <- prepare_long_data(make_rule_data(list(
+    # case 2 (Heavy-only control): Control_Is_Absent is FALSE but no
+    # baseline exists -> raw Light intensity, not NA
+    acq_honly = spec(rep3(hh), rep3(list(c(2000, 100), c(2100, 0), c(1900, 0)))),
+    # case 1: a target replicate with Light = 0 keeps the original 0
+    acq_zero = spec(rep3(nn), list(c(2000, 100), c(0, 300), c(1900, 0))),
+    # case 3: one target replicate without Light signal -> calibrated 0
+    src_zero = spec(rep3(bb), list(c(2000, 500), c(2100, 520), c(NA_real_, 400)))
+  )), make_rule_sample_info())
+  bg <- compute_ucev_background(prep$lh_long, "CTL")
+  full <- calibrate_serum_light(ag(
+    prep$lh_long, prep$annotation, "CTL", "TGT",
+    global_fraction_sd_floor = bg$global_fraction_sd_floor
+  ), prep$data_converted, make_rule_sample_info(), "TGT", "CTL")
+
+  acq <- full %>% dplyr::filter(Protein_Row_ID == "acq_honly")
+  expect_equal(acq[["Serum_L_Calibrated T1"]], 2000)
+  expect_equal(acq[["Serum_L_Calibrated T2"]], 2100)
+  expect_equal(acq[["Serum_L_Calibrated T3"]], 1900)
+
+  acqz <- full %>% dplyr::filter(Protein_Row_ID == "acq_zero")
+  expect_equal(acqz[["Serum_L_Calibrated T1"]], 2000)
+  expect_equal(acqz[["Serum_L_Calibrated T2"]], 0)
+  expect_equal(acqz[["Serum_L_Calibrated T3"]], 1900)
+
+  src <- full %>% dplyr::filter(Protein_Row_ID == "src_zero")
+  expect_true(all(is.finite(c(
+    src[["Serum_L_Calibrated T1"]],
+    src[["Serum_L_Calibrated T2"]],
+    src[["Serum_L_Calibrated T3"]]
+  ))))
+  expect_equal(src[["Serum_L_Calibrated T3"]], 0)
+})
+
 test_that("run_core_analysis returns the full computed result list", {
   tmp_xlsx <- tempfile(fileext = ".xlsx")
   on.exit(unlink(tmp_xlsx), add = TRUE)

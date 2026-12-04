@@ -392,9 +392,13 @@ analyze_one_group <- function(lh_long,
 
 #' Calibrate serum Light intensity for each target replicate
 #'
-#' Subtracts the UCEV baseline Light fraction from each target replicate and
-#' converts the excess back to intensity units, adding one
-#' `Serum_L_Calibrated_<sample>` column per target replicate.
+#' Converts each target replicate into a serum Light intensity, adding one
+#' `Serum_L_Calibrated_<sample>` column per target replicate. No control
+#' baseline (Acquired-only branches): the raw Light intensity is kept as-is.
+#' Control baseline present (Source-corrected): the UCEV baseline Light
+#' fraction is subtracted and the excess is converted back to intensity
+#' units; replicates without a Light signal contribute 0, so the calibrated
+#' columns carry no NA whenever a baseline exists.
 #'
 #' @param cmp_results results tibble from [analyze_one_group()]
 #' @param data_converted converted wide data from [prepare_long_data()]
@@ -409,8 +413,6 @@ calibrate_serum_light <- function(cmp_results,
                                   sample_info,
                                   target_group,
                                   reference_group) {
-  eps <- 1e-12
-
   tgt_sample_table <- sample_info %>% dplyr::filter(group == target_group)
   ref_sample_table <- sample_info %>% dplyr::filter(group == reference_group)
 
@@ -441,35 +443,31 @@ calibrate_serum_light <- function(cmp_results,
     heavy_value_fixed <- ifelse(is.na(heavy_value), 0, heavy_value)
     total_value <- light_value + heavy_value_fixed
 
-    light_fraction_rep <- ifelse(
-      is.finite(light_value) & light_value > 0 &
-        is.finite(total_value) & total_value > 0,
-      light_value / total_value,
-      NA_real_
-    )
-
     baseline_fraction <- cmp_full$UCEV_baseline_Light_fraction
+    has_light <- is.finite(light_value) & light_value > 0 &
+      is.finite(total_value) & total_value > 0
 
     calibrated_value <- rep(NA_real_, nrow(cmp_full))
 
-    control_absent_mask <- (
-      cmp_full$Control_Is_Absent &
-        is.finite(light_value) &
-        light_value > 0
-    )
-    calibrated_value[control_absent_mask] <- light_value[control_absent_mask]
+    # No control baseline (Acquired-only branches; Control_Is_Absent marks
+    # the fully-absent-control special case): keep the ORIGINAL Light value
+    # as-is (0 stays 0, NA stays NA).
+    raw_light_mask <- !is.finite(baseline_fraction)
+    calibrated_value[raw_light_mask] <- light_value[raw_light_mask]
 
-    calibration_mask <- (
-      !control_absent_mask &
-        is.finite(light_fraction_rep) &
-        light_fraction_rep > eps &
-        is.finite(baseline_fraction)
-    )
-
+    # Control baseline present (Source-corrected): subtract the baseline
+    # Light fraction and convert the per-replicate excess back to intensity
+    # units. Replicates without a Light signal contribute 0.
+    light_fraction_rep <- ifelse(has_light, light_value / total_value, NA_real_)
     delta_fraction <- light_fraction_rep - baseline_fraction
-    calibrated_value[calibration_mask] <- pmax(
-      (delta_fraction[calibration_mask] / light_fraction_rep[calibration_mask]) *
-        light_value[calibration_mask],
+    calibration_mask <- is.finite(baseline_fraction)
+    calibrated_value[calibration_mask] <- ifelse(
+      has_light[calibration_mask],
+      pmax(
+        (delta_fraction[calibration_mask] / light_fraction_rep[calibration_mask]) *
+          light_value[calibration_mask],
+        0
+      ),
       0
     )
 
