@@ -169,11 +169,20 @@ library(serumsource)
 # the NP_1 dataset. Shown here with explicit arguments for clarity:
 core <- run_core_analysis(
   input_file      = "path/to/MaxQuant_annotated_with_total.xlsx",  # required
-  sample_info     = build_sample_info(),    # group/column mapping (NP_1 defaults)
+  sample_info     = build_sample_info(),    # group/column mapping (NP_1 defaults);
+                                            # replicate count = rows you declare per group
   reference_group = "UCEV",                  # control group name
   target_groups   = NULL,                    # NULL = auto: all groups except reference
   params          = serum_source_params()    # thresholds; see Section 7 to customise
 )
+
+# Where is the replicate count? It is NOT a separate argument:
+#   * how many replicates each group has  -> sample_info (declare 1 row per
+#     replicate; any count works, the NP_1 default is 3 per group)
+#   * how many valid replicates a protein needs -> params$min_valid_reps
+#     (default 2); params$n_replicates (default 3) records the expected
+#     design. Both are set via serum_source_params(min_valid_reps = ...,
+#     n_replicates = ...).
 
 # New dataset with different groups or column names? Two easy ways:
 #
@@ -208,7 +217,7 @@ print(core$case_summary, n = 100)
 |---|---|---|
 | `input_file` | (required) | - |
 | `sheet_name` | `1` | Your data is not on the first sheet |
-| `sample_info` | `build_sample_info()` | Different samples/groups than NP_1 (see example above) |
+| `sample_info` | `build_sample_info()` | Different samples/groups/**replicate count** than NP_1 (see example above) |
 | `reference_group` | `"UCEV"` | A different control group name |
 | `target_groups` | `NULL` (auto) | Analyse only a subset of groups |
 | `params` | `serum_source_params()` | Loosen/tighten thresholds (Section 8) |
