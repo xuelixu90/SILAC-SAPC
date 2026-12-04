@@ -105,7 +105,7 @@ holds three groups of columns:
 | `Representative ID` | optional | Output row label (NA placeholder if absent) |
 | `In_house_db` | optional | Database-evidence annotation |
 | `Plasma_Altas_db` | optional | Database-evidence annotation |
-| `Rule_case` | optional (renamable) | Pre-classified control rule case, integer 1-4; proteins without a valid value become `Rule_case_uncovered` |
+| `Rule_case` | ✅ (renamable) | Pre-classified control rule case, integer 1-4; proteins without a valid value become `Rule_case_uncovered` |
 
 **B. Per-sample intensity/peptide columns** — three columns per biological
 sample; names are free but must match `sample_info` (default prefixes
@@ -119,9 +119,10 @@ shown):
 
 **C. Sample-to-group mapping** — supplied via `sample_info`
 (`build_sample_info()`): `sample_id`, `group`, and the three column names
-above per sample. The input workbook should carry a **`Rule_case` column**
+above per sample. The input workbook **must carry a `Rule_case` column**
 (integer 1-4, one value per protein; see the annotation table above) that
-you classified beforehand from the control group's Light/Heavy channels.
+you classified beforehand from the control group's Light/Heavy channels —
+the run stops if the column is absent.
 
 Notes:
 
@@ -215,10 +216,11 @@ print(core$case_summary, n = 100)
 | `na` | MaxQuant NA strings | Other missing-value codes in your table |
 
 `annotation_cols` is the one to watch for new datasets - it maps logical
-keys to the actual column names in **your** workbook. Only `protein_ids`,
-`protein_names` and `gene_names` are required; `representative_id`,
-`in_house_db` and `plasma_atlas_db` are optional (they only enrich the
-output annotation and are skipped when the columns are missing):
+keys to the actual column names in **your** workbook. `protein_ids`,
+`protein_names`, `gene_names` and `rule_case` are required;
+`representative_id`, `in_house_db` and `plasma_atlas_db` are optional
+(they only enrich the output annotation and are skipped when the columns
+are missing):
 
 ```r
 run_core_analysis(input_file, annotation_cols = c(
@@ -227,7 +229,8 @@ run_core_analysis(input_file, annotation_cols = c(
   protein_names     = "Protein names",
   gene_names        = "Gene names",
   in_house_db       = "In_house_db",
-  plasma_atlas_db   = "Plasma_Altas_db"
+  plasma_atlas_db   = "Plasma_Altas_db",
+  rule_case         = "Rule_case"
 ))
 ```
 

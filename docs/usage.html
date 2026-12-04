@@ -78,12 +78,12 @@ biological replicate):</p>
 <tr><td>Peptide count <b>(required)</b></td><td><code>Unique peptides UCEV_1</code></td><td>Number of unique peptides identified</td></tr>
 <tr><td>Annotation <b>(3 required)</b></td><td><code>Protein IDs</code>, <code>Protein names</code>, <code>Gene names</code></td><td>Protein identity information</td></tr>
 <tr><td>Annotation (optional)</td><td><code>Representative ID</code>, <code>In_house_db</code>, <code>Plasma_Altas_db</code></td><td>Row label and database-evidence annotation</td></tr>
-<tr><td>Rule case (optional)</td><td><code>Rule_case</code></td><td>Pre-classified control rule case, integer 1&ndash;4 per protein; proteins without a valid value become <code>Rule_case_uncovered</code></td></tr>
+<tr><td>Rule case <b>(required)</b></td><td><code>Rule_case</code></td><td>Pre-classified control rule case, integer 1&ndash;4 per protein; proteins without a valid value become <code>Rule_case_uncovered</code>. The run stops if the column is absent.</td></tr>
 </table>
 <div class="plain"><b>Rule case column:</b> you classify each protein's control
 behavior beforehand (integer 1&ndash;4, one per protein) and put it in the
-<code>Rule_case</code> column of your file &mdash; the package only consumes
-the case number and never assigns cases itself.<br><br>
+required <code>Rule_case</code> column of your file &mdash; the package only
+consumes the case number and never assigns cases itself.<br><br>
 <b>Group structure:</b> one control group plus one or more target groups,
 declared via <code>sample_info</code> (columns
 <code>sample_id</code>, <code>group</code>, plus the three column names per

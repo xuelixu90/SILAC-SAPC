@@ -24,12 +24,12 @@ prepare_long_data(
 
 \item{annotation_cols}{named character vector mapping logical keys to the
 actual column names in the workbook. Required keys: `protein_ids`,
-`protein_names`, `gene_names`. Optional keys: `representative_id`,
-`in_house_db`, `plasma_atlas_db` (only used for output annotation;
-filled with `NA` when the column is absent) and `rule_case` (the
-pre-classified control rule case, integer 1-4; proteins without a
-valid value become `Rule_case_uncovered`). Defaults match the NP_1
-MaxQuant annotation workbook.}
+`protein_names`, `gene_names` and `rule_case` (the pre-classified
+control rule case, integer 1-4; the run stops if the column is absent,
+and proteins without a valid 1-4 value become `Rule_case_uncovered`).
+Optional keys: `representative_id`, `in_house_db`, `plasma_atlas_db`
+(only used for output annotation; filled with `NA` when the column is
+absent). Defaults match the NP_1 MaxQuant annotation workbook.}
 }
 \value{
 list with elements `data_converted`, `annotation`, `lh_long`

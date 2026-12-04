@@ -59,10 +59,11 @@ cases are derived is entirely up to the analyst:
   fraction (0-1) per protein.
 
 > The rule case must be supplied **as an input column** (default name
-> `Rule_case`, integer 1-4; renamable via `annotation_cols$rule_case`).
-> Proteins without a valid 1-4 value become `Rule_case_uncovered`. The
-> downstream branches only look at the case number, so any
-> replicate-count or design-specific classification scheme can be used.
+> `Rule_case`, integer 1-4; renamable via `annotation_cols$rule_case`) —
+> the run stops if the column is absent. Proteins without a valid 1-4
+> value become `Rule_case_uncovered`. The downstream branches only look
+> at the case number, so any replicate-count or design-specific
+> classification scheme can be used.
 
 The package does the **computation only**. Plots, CSV/XLSX output, the
 Markdown report and the notebook are provided by a separate downstream

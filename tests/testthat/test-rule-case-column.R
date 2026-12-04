@@ -1,7 +1,7 @@
 # ============================================================================
 # `Rule_case` input column handling: the pre-classified control rule case
-# (integer 1-4) is read from the input data; missing / invalid values
-# become `Rule_case_uncovered` instead of failing the run.
+# (integer 1-4) is a REQUIRED input column; per-protein missing / invalid
+# values become `Rule_case_uncovered`, an absent column stops the run.
 # ============================================================================
 
 get_rc_row <- function(res, id) {
@@ -29,12 +29,13 @@ test_that("missing Rule_case values become Rule_case_uncovered", {
   expect_true(all(is.na(res$UCEV_heavy_labeling_p0)))
 })
 
-test_that("a Rule_case column absent entirely behaves like uncovered", {
+test_that("an absent Rule_case column stops the run", {
   mini <- make_mini_data()
   mini$Rule_case <- NULL
-  prep <- prepare_long_data(mini, make_mini_sample_info())
-  res <- ag(prep$lh_long, prep$annotation, "CTR", "TGT")
-  expect_true(all(res$classification == "Rule_case_uncovered"))
+  expect_error(
+    prepare_long_data(mini, make_mini_sample_info()),
+    "Rule_case"
+  )
 })
 
 test_that("invalid Rule_case values are treated as uncovered", {

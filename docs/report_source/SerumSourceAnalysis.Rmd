@@ -65,7 +65,8 @@ annotation_cols <- c(protein_ids = "Protein IDs",
                      protein_names = "Protein names",
                      gene_names = "Gene names",
                      in_house_db = "In_house_serum_annotation",
-                     plasma_atlas_db = "Human_plasma_PeptideAtlas_annotation")
+                     plasma_atlas_db = "Human_plasma_PeptideAtlas_annotation",
+                     rule_case = "Rule_case")
 output_dir      <- "output"
 dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
 
