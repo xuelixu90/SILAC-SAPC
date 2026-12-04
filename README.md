@@ -183,6 +183,16 @@ core <- run_core_analysis(
 #     (default 2); params$n_replicates (default 3) records the expected
 #     design. Both are set via serum_source_params(min_valid_reps = ...,
 #     n_replicates = ...).
+#
+# Complete example: 4 replicates per group, a protein needs >= 2 valid
+# replicates (the input workbook must also carry the Rule_case column):
+#   si <- build_sample_info(
+#     sample_names = c("CTRL_1", "CTRL_2", "CTRL_3", "CTRL_4",
+#                      "KO_1", "KO_2", "KO_3", "KO_4"),
+#     groups       = rep(c("CTRL", "KO"), each = 4))
+#   p  <- serum_source_params(min_valid_reps = 2, n_replicates = 4)
+#   core <- run_core_analysis(input_file, sample_info = si, params = p,
+#                             reference_group = "CTRL", target_groups = "KO")
 
 # New dataset with different groups or column names? Two easy ways:
 #
