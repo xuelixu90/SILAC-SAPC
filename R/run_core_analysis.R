@@ -26,8 +26,8 @@
 #'   names (defaults match the NP_1 MaxQuant workbook).
 #' @param na character vector of values to treat as missing when reading the
 #'   workbook
-#' @param assign_case_fn user-supplied case-assignment function, passed
-#'   through to [analyze_one_group()] (required; see there for the contract)
+#' @param assign_case_fn case-assignment function, passed through to
+#'   [analyze_one_group()]; defaults to the shipped [assign_rule_case()]
 #' @return a list with elements `lh_long`, `annotation`, `data_converted`,
 #'   `ucev_sd`, `global_fraction_sd_floor`, `results` (all comparisons,
 #'   without calibrated columns), `all_merged` (with calibrated columns),
@@ -48,7 +48,7 @@ run_core_analysis <- function(input_file,
                                 plasma_atlas_db = "Plasma_Altas_db"
                               ),
                               na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!"),
-                              assign_case_fn = NULL) {
+                              assign_case_fn = assign_rule_case) {
   # Auto-infer target groups from the sample mapping if not supplied
   if (is.null(target_groups)) {
     all_groups <- unique(sample_info$group)

@@ -1,15 +1,14 @@
 # ============================================================================
-# Public contract: analyze_one_group() requires a user-supplied
-# `assign_case_fn`; the shipped package contains no case-assignment rule.
-# These tests use a trivial user-defined function — no design specifics.
+# assign_case_fn contract: the shipped default (assign_rule_case) applies
+# when nothing is passed; a user-defined function can override it.
+# The override test uses a trivial function — no design specifics.
 # ============================================================================
 
-test_that("analyze_one_group errors informatively without assign_case_fn", {
+test_that("analyze_one_group uses the shipped default assign_rule_case", {
   prep <- prepare_long_data(make_mini_data(), make_mini_sample_info())
-  expect_error(
-    analyze_one_group(prep$lh_long, prep$annotation, "CTR", "TGT"),
-    "assign_case_fn"
-  )
+  res <- analyze_one_group(prep$lh_long, prep$annotation, "CTR", "TGT")
+  expect_true(all(res$Control_Rule_Case %in% 1:4))
+  expect_true(nrow(res) == 3)
 })
 
 test_that("analyze_one_group honors a user-defined assign_case_fn", {

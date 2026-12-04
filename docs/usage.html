@@ -107,23 +107,10 @@ remotes::install_github("xuelixu90/SILAC-SAPC")</code></pre>
 # ===== Change this line: your Excel file path =====
 my_excel <- "F:/data/my_MaxQuant.xlsx"
 
-# ===== Required: your case-assignment function =====
-# How control patterns map to rule cases (1-4) is experiment-design
-# specific, so you supply the rule. Contract: function(ref_one, params)
-# returning a list with rule_case (integer 1-4) plus the control channel
-# counts (ref_L_pos, ref_H_pos, n_ref_both, n_ref_H_only, n_ref_L_only,
-# n_ref_detect). Example skeleton:
-my_assign_case <- function(ref_one, params) {
-  # ... your design-specific control-pattern logic ...
-  list(rule_case       = ...,
-       ref_L_pos       = ..., ref_H_pos    = ...,
-       n_ref_both      = ..., n_ref_H_only = ...,
-       n_ref_L_only    = ..., n_ref_detect  = ...)
-}
-
 # Run the analysis
-core <- run_core_analysis(input_file = my_excel,
-                          assign_case_fn = my_assign_case)</code></pre>
+# (the default case assignment assign_rule_case() works for any number of
+#  replicates >= 2; supply assign_case_fn = your_function to override it)
+core <- run_core_analysis(input_file = my_excel)</code></pre>
 <div class="plain">The console prints progress, e.g. <code>Processing: DGEV_PC_1-3_vs_UCEV</code>.<br>
 When it finishes, all results are stored in the variable <code>core</code>.</div>
 </div>

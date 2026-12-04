@@ -920,8 +920,9 @@ run_downstream_analysis <- function(core_result,
 #'   keys to workbook column names (passed to `run_core_analysis()`).
 #' @param na character vector of values to treat as missing (passed to
 #'   `run_core_analysis()`).
-#' @param assign_case_fn user-supplied case-assignment function (required;
-#'   passed to `run_core_analysis()`, see `?serumsource::analyze_one_group`).
+#' @param assign_case_fn case-assignment function (defaults to the shipped
+#'   `serumsource::assign_rule_case()`; passed to `run_core_analysis()`,
+#'   see `?serumsource::analyze_one_group`).
 #' @param make_plots,save_outputs,write_report,render_notebook downstream
 #'   toggles passed to [run_downstream_analysis()]
 #' @return invisibly, a list with `core` and `downstream` elements
@@ -941,7 +942,8 @@ run_full_analysis <- function(input_file,
                                 plasma_atlas_db = "Plasma_Altas_db"
                               ),
                               na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!"),
-                              assign_case_fn = NULL,
+                              assign_case_fn =
+                                serumsource::assign_rule_case,
                               make_plots = TRUE,
                               save_outputs = TRUE,
                               write_report = TRUE,

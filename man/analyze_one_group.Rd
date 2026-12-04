@@ -11,7 +11,7 @@ analyze_one_group(
   target_group,
   params = serum_source_params(),
   global_fraction_sd_floor = params$minimum_fraction_sd_floor,
-  assign_case_fn = NULL
+  assign_case_fn = assign_rule_case
 )
 }
 \arguments{
@@ -28,12 +28,13 @@ analyze_one_group(
 \item{global_fraction_sd_floor}{background SD floor from
 [compute_ucev_background()]}
 
-\item{assign_case_fn}{user-supplied case-assignment function. The control
-rule-case scheme is design-specific and deliberately NOT part of this
-package: pass `function(ref_one, params)` returning a list with
-`rule_case` (integer 1-4) plus the control channel counts consumed
-downstream (`ref_L_pos`, `ref_H_pos`, `n_ref_both`, `n_ref_H_only`,
-`n_ref_L_only`, `n_ref_detect`)}
+\item{assign_case_fn}{case-assignment function. Defaults to the shipped
+[assign_rule_case()], which is replicate-count agnostic (works for any
+number of replicates >= 2). Supply your own design-specific
+`function(ref_one, params)` returning a list with `rule_case`
+(integer 1-4) plus the control channel counts (`ref_L_pos`,
+`ref_H_pos`, `n_ref_both`, `n_ref_H_only`, `n_ref_L_only`,
+`n_ref_detect`) to override it}
 }
 \value{
 tibble with one row per protein and all statistics

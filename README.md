@@ -25,13 +25,12 @@ really carried by serum, or is it just background / residual EV material?**
 > notebook live in a separate downstream script:
 > [`downstream/downstream_analysis.R`](downstream/downstream_analysis.R).
 
-> **Control rule-case assignment is user-supplied.** How control patterns
-> map to rule cases depends on your experiment design, so the package ships
-> **no** case-assignment rule. You pass your own `assign_case_fn` to
-> `analyze_one_group()` / `run_core_analysis()`; the contract is
-> `function(ref_one, params)` returning a list with `rule_case` (integer
-> 1-4) plus the control channel counts. Everything downstream is
-> replicate-count agnostic (see Section 4.3).
+> **Control rule-case assignment.** The package ships a general default,
+> [`assign_rule_case()`](R/rule_case.R): per replicate the control channels
+> are typed `0`/`H`/`L`/`B` and the pattern maps to rule cases 1-4 — all
+> thresholds are of the form ">= 2 replicates of a type", so it works for
+> **any number of replicates >= 2**. Override it with your own
+> design-specific rule via `assign_case_fn` (see Section 4.3).
 
 ---
 
@@ -167,7 +166,7 @@ print(core$case_summary, n = 100)
 | `params` | `serum_source_params()` | Loosen/tighten thresholds (Section 7) |
 | `annotation_cols` | NP_1 column names | Your workbook uses different column names |
 | `na` | MaxQuant NA strings | Other missing-value codes in your table |
-| `assign_case_fn` | (required) | Your case-assignment function — see the note at the top and Section 4.3 |
+| `assign_case_fn` | `assign_rule_case()` | A custom case-assignment rule (any replicate count >= 2; see Section 4.3) |
 
 `annotation_cols` is the one to watch for new datasets - it maps logical
 keys to the actual column names in **your** workbook. Only `protein_ids`,
@@ -275,9 +274,9 @@ The combination maps to one of four rule cases:
 | 3 | Both channels reliably detected | Source-corrected |
 | 4 | Labeling failure or conflict — all remaining patterns | Unclassified |
 
-> The case assignment is design-specific and supplied by the user via
-> `assign_case_fn`; the downstream
-> computation only consumes the case number.
+> The case assignment defaults to the shipped `assign_rule_case()`
+> (replicate-count agnostic); the downstream computation only consumes the
+> case number.
 
 **Step 2 — Acquired-only (cases 1/2).** Case 1 applies a Heavy-channel
 guard: the target may have Heavy > 0 in at most one replicate. Case 2 has
@@ -360,8 +359,8 @@ si   <- build_sample_info()                # 2. sample->group mapping (en dash n
 prep <- prepare_long_data(raw, si)         # 3. long table + annotation
 bg   <- compute_ucev_background(prep$lh_long)  # 4. background noise floor
 
-# 5. your own case-assignment rule (design-specific; not shipped with the
-#    package). Must return rule_case (1-4) + the control channel counts:
+# 5. (optional) your own case-assignment rule; the shipped default
+#    assign_rule_case() already works for any number of replicates >= 2
 my_assign_case <- function(ref_one, params) {
   # ... your design-specific control-pattern logic ...
   list(rule_case       = ...,        # integer 1-4
@@ -372,8 +371,8 @@ my_assign_case <- function(ref_one, params) {
 
 r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 6. classify one group
                         "UCEV", "UCEVPC",
-                        global_fraction_sd_floor = bg$global_fraction_sd_floor,
-                        assign_case_fn = my_assign_case)
+                        global_fraction_sd_floor = bg$global_fraction_sd_floor)
+# pass assign_case_fn = my_assign_case only if you need a custom rule
 ```
 
 ## 6. Exported Core Functions
@@ -384,6 +383,7 @@ r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 6. classify one group
 | `build_sample_info()` | Default sample-to-column mapping for the NP_1 dataset |
 | `prepare_long_data()` | Build the long-format Heavy/Light table + annotation |
 | `compute_ucev_background()` | Estimate the background noise floor from UCEV |
+| `assign_rule_case()` | Default control rule-case assignment (any replicate count >= 2) |
 | `analyze_one_group()` | Classify one target group against one control |
 | `calibrate_serum_light()` | Convert excess into calibrated serum Light intensity |
 | `run_core_analysis()` | Run the whole computation in one call (no I/O) |

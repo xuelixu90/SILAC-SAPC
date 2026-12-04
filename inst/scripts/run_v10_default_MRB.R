@@ -14,7 +14,7 @@ suppressPackageStartupMessages({
 
 pkg_dir <- "F:/WYF/NP_1/提交/SerumSourceAnalyzer"
 for (f in c("helpers.R", "params.R", "prepare.R", "sample_mapping.R",
-            "rule_case_3rep_local.R", "analysis.R", "run_core_analysis.R")) {
+            "rule_case.R", "analysis.R", "run_core_analysis.R")) {
   source(file.path(pkg_dir, "R", f), encoding = "UTF-8")
 }
 
@@ -66,8 +66,7 @@ primary <- primary_serum_categories()
 for (tgt in targets) {
   message("--> v10default [MRB] ", tgt)
   cmp <- analyze_one_group(prepared$lh_long, prepared$annotation,
-    "UCEV", tgt, params, ucev$global_fraction_sd_floor,
-    assign_case_fn = assign_rule_case_3rep)
+    "UCEV", tgt, params, ucev$global_fraction_sd_floor)
   full <- calibrate_serum_light(cmp, prepared$data_converted,
     sample_info, tgt, "UCEV")
   write.csv(full, file.path(out_dir, paste0(tgt, "_vs_UCEV_all_MRB.csv")),
