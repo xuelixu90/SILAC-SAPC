@@ -39,9 +39,9 @@ channels); the combination maps to one of four rule cases:
   through the **Acquired-only** branch (Level 1/2); case 1 additionally
   applies a target-side Heavy-channel guard (at most one Heavy > 0
   replicate; violations become `Control_absent_other`).
-- **Rule case 4** (labeling failure or conflict: >= 2 Light-only control
-  replicates, Heavy- and Light-only replicates co-occurring, or one B + one
-  single-channel replicate): the protein stays **Unclassified**.
+- **Rule case 4** (labeling failure or conflict — all remaining control
+  patterns, e.g. a Light-dominated or internally inconsistent control):
+  the protein stays **Unclassified**.
 - **Rule case 3** (>= 2 both-channel control replicates): the protein is
   **Source-corrected** against that baseline. Qualification (>= 2 valid
   replicates) and peptide support are counted on Light-positive replicates

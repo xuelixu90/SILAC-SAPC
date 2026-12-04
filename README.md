@@ -69,8 +69,7 @@ MaxQuant annotated table (xlsx)
 |     L/(L+H) >= 0.10; else                   |
 |     Control_absent_other)                   |
 |   Case 4: labeling failure / conflict       |
-|     (>= 2 L-only, H and L mixed, 1 B + 1    |
-|     single-channel) -> Unclassified         |
+|     (remaining patterns) -> Unclassified    |
 |   Case 3: >= 2 both-channel replicates      |
 |     -> Source-corrected high/medium         |
 |       confidence, single-peptide candidates,|
@@ -269,10 +268,10 @@ The combination maps to one of four rule cases:
 
 | Case | Control pattern | Branch |
 |---|---|---|
-| 1 | 000/00H/00L/00B (at most 1 detection) | Acquired-only |
-| 2 | HHH/HH0/HHB (>= 2 H-only) | Acquired-only |
-| 3 | BBB/BBH/BBL/BB0 (>= 2 B) | Source-corrected |
-| 4 | everything else (>= 2 L-only; H and L mixed; 1 B + 1 single-channel) | Unclassified |
+| 1 | Almost no signal — at most 1 of the control replicates is detected | Acquired-only |
+| 2 | Heavy-channel dominant — the Heavy-only channel is clearly the main signal | Acquired-only |
+| 3 | Both channels reliably detected | Source-corrected |
+| 4 | Labeling failure or conflict — all remaining patterns | Unclassified |
 
 > The case assignment is design-specific (the shipped version targets
 > 3 replicates) and kept out of the public package; the downstream
