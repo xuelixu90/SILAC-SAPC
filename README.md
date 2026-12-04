@@ -30,7 +30,7 @@ really carried by serum, or is it just background / residual EV material?**
 > are typed `0`/`H`/`L`/`B` and the pattern maps to rule cases 1-4 — all
 > thresholds are of the form ">= 2 replicates of a type", so it works for
 > **any number of replicates >= 2**. Override it with your own
-> design-specific rule via `assign_case_fn` (see Section 4.3).
+> design-specific rule via `assign_case_fn` (see Section 5.3).
 
 ---
 
@@ -91,7 +91,42 @@ MaxQuant annotated table (xlsx)
 +---------------------------------------------+
 ```
 
-## 2. Installation
+## 2. Input File Format
+
+One annotated MaxQuant workbook (`.xlsx`), one protein per row. The sheet
+holds three groups of columns:
+
+**A. Annotation columns** (renamable via `annotation_cols`):
+
+| Column (default name) | Required | Used for |
+|---|---|---|
+| `Protein IDs` | ✅ | Protein key |
+| `Protein names` | ✅ | Output annotation |
+| `Gene names` | ✅ | Output annotation |
+| `Representative ID` | optional | Output row label (NA placeholder if absent) |
+| `In_house_db` | optional | Database-evidence annotation |
+| `Plasma_Altas_db` | optional | Database-evidence annotation |
+
+**B. Per-sample intensity/peptide columns** — three columns per biological
+sample; names are free but must match `sample_info` (default prefixes
+shown):
+
+| Column | Content |
+|---|---|
+| `Intensity L <sample>` | Light-channel (serum-derived) intensity |
+| `Intensity H <sample>` | Heavy-channel (EV-endogenous) intensity |
+| `Unique peptides <sample>` | Unique peptide count |
+
+**C. Sample-to-group mapping** — supplied via `sample_info`
+(`build_sample_info()`): `sample_id`, `group`, and the three column names
+above per sample. The default mapping matches the NP_1 design: 1 control
+group (`UCEV`, 3 replicates) + 4 target groups x 3 replicates. The control
+is referenced by `reference_group` (default `"UCEV"`).
+
+Missing values: leave intensity cells empty or as `NA`/`NaN` (custom
+codes via the `na` argument).
+
+## 3. Installation
 
 ```r
 # Core dependencies
@@ -110,9 +145,9 @@ install.packages(pkg_dir, repos = NULL, type = "source")
 > Downstream dependencies (only needed for the script, **not** the package):
 > `ggplot2`, `writexl`, `stringr`, `tidyr`, `rmarkdown`, `knitr`.
 
-## 3. Quick Start
+## 4. Quick Start
 
-### 3.1 Core computation (package)
+### 4.1 Core computation (package)
 
 ```r
 library(serumsource)
@@ -163,10 +198,10 @@ print(core$case_summary, n = 100)
 | `sample_info` | `build_sample_info()` | Different samples/groups than NP_1 (see example above) |
 | `reference_group` | `"UCEV"` | A different control group name |
 | `target_groups` | `NULL` (auto) | Analyse only a subset of groups |
-| `params` | `serum_source_params()` | Loosen/tighten thresholds (Section 7) |
+| `params` | `serum_source_params()` | Loosen/tighten thresholds (Section 8) |
 | `annotation_cols` | NP_1 column names | Your workbook uses different column names |
 | `na` | MaxQuant NA strings | Other missing-value codes in your table |
-| `assign_case_fn` | `assign_rule_case()` | A custom case-assignment rule (any replicate count >= 2; see Section 4.3) |
+| `assign_case_fn` | `assign_rule_case()` | A custom case-assignment rule (any replicate count >= 2; see Section 5.3) |
 
 `annotation_cols` is the one to watch for new datasets - it maps logical
 keys to the actual column names in **your** workbook. Only `protein_ids`,
@@ -185,7 +220,7 @@ run_core_analysis(input_file, annotation_cols = c(
 ))
 ```
 
-### 3.2 Full analysis (core + downstream script)
+### 4.2 Full analysis (core + downstream script)
 
 ```r
 library(serumsource)
@@ -236,9 +271,9 @@ After completion, `output_dir` contains:
 | `<group>_vs_UCEV/` subdirectories | Full result tables by category for each group |
 | `Serum_Source_Analysis_All_Groups_Summary.xlsx` | Key-table summary workbook |
 
-## 4. How the classification works
+## 5. How the classification works
 
-### 4.1 Per-replicate flags (long table `lh_long`)
+### 5.1 Per-replicate flags (long table `lh_long`)
 
 For every protein x replicate we first decide whether the numbers can be
 trusted:
@@ -253,7 +288,7 @@ trusted:
 
 Light fraction: `Light_fraction = Light / (Light + Heavy)`.
 
-### 4.2 The background noise floor (UCEV)
+### 5.2 The background noise floor (UCEV)
 
 The control group UCEV should contain **no** serum-derived signal, so its
 Light-fraction variation is pure background. For each protein we compute a
@@ -261,7 +296,7 @@ robust SD (MAD x 1.4826) across UCEV replicates; a global floor
 `global_fraction_sd_floor = max(0.02, median(per-protein SD))` keeps
 thresholds stable for very quiet proteins.
 
-### 4.3 Classification rules
+### 5.3 Classification rules
 
 **Step 1 — control rule case.** Each control replicate is typed from the
 raw channels: `0` not detected, `H` Heavy only, `L` Light only, `B` both.
@@ -332,7 +367,7 @@ dominance), so zeros there are expected and do not weaken the call.
 `Primary serum categories` = the 4 strong-evidence labels above
 (Acquired L1/L2 + corrected high/medium confidence).
 
-### 4.4 p0 source correction: from "excess" to "serum fraction"
+### 5.4 p0 source correction: from "excess" to "serum fraction"
 
 `p0` = median of Heavy/(Heavy+Light) in UCEV — the fraction of EV material
 that stayed on the Heavy channel. For each target replicate:
@@ -348,7 +383,7 @@ serum_fraction = serum_L / (A + serum_L)
 producing `Serum_L_Calibrated_<sample>` columns (raw Light intensity is used
 directly when the control is absent).
 
-## 5. Step-by-Step Usage (flexible API)
+## 6. Step-by-Step Usage (flexible API)
 
 Prefer to run the pipeline piece by piece? Each exported function is
 independent:
@@ -375,7 +410,7 @@ r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 6. classify one group
 # pass assign_case_fn = my_assign_case only if you need a custom rule
 ```
 
-## 6. Exported Core Functions
+## 7. Exported Core Functions
 
 | Function | What it does |
 |---|---|
@@ -390,7 +425,7 @@ r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 6. classify one group
 | `serum_source_params()` | All threshold parameters in one object |
 | `primary_serum_categories()` | The four strong-evidence category labels |
 
-## 7. Custom Parameters
+## 8. Custom Parameters
 
 All thresholds live in one object. The ones you are most likely to touch:
 
@@ -433,7 +468,7 @@ Adding new experimental groups: simply extend the mapping table returned by
 `build_sample_info()` (keep en dash column names), and pass the group names
 to `target_groups`.
 
-## 8. Full Analysis Report
+## 9. Full Analysis Report
 
 A complete HTML analysis report (TOC, code, tables and all figures) generated
 with the NP_1 dataset is available in `docs/index.html`.
@@ -451,7 +486,7 @@ The report reproduces the full Heavy/Light serum-source workflow across
 > Re-render `docs/report_source/SerumSourceAnalysis.Rmd` with the current
 > package before citing numbers.
 
-## 9. Testing
+## 10. Testing
 
 ```r
 testthat::test_local("path/to/serumsource")
