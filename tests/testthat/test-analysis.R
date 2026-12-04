@@ -2,9 +2,8 @@
 # Tests for the serum-source classification rules (see helper-case-fn.R).
 # Authoritative implementation: R/analysis.R + R/prepare.R (do not regress).
 #
-# Rule summary under test (control patterns are typed per replicate from the
-# raw channels: 0 = not detected, H = Heavy only, L = Light only, B = both;
-# the case assignment itself is user-supplied via `assign_case_fn`):
+# Rule summary under test (the rule case is an input column, pre-assigned
+# per protein by the analyst):
 #   * Acquired-only (rule cases 1/2):
 #     - case 1: target Heavy > 0 in at most one replicate
 #     - case 2: no Heavy constrainttraint (N/A in the rule table)
@@ -62,6 +61,29 @@ make_rule_data <- function(specs) {
       specs, function(sp) sp[[pkey]][idx], numeric(1)
     )
   }
+  # Fixture-level stand-in for the upstream classification step: in real
+  # usage the rule case is an INPUT column pre-assigned by the analyst, so
+  # each fixture declares the case that matches its control pattern
+  # (branch semantics are documented in the README).
+  case_of <- function(sp) {
+    cl <- sp$ctl
+    Lp <- vapply(cl, function(x) !is.na(x[1]) && x[1] > 0, logical(1))
+    Hp <- vapply(cl, function(x) !is.na(x[2]) && x[2] > 0, logical(1))
+    nb <- sum(Lp & Hp)
+    nh <- sum(!Lp & Hp)
+    nl <- sum(Lp & !Hp)
+    nd <- nb + nh + nl
+    if (nd <= 1) {
+      1L
+    } else if (nh >= 2 && nl == 0) {
+      2L
+    } else if (nb >= 2) {
+      3L
+    } else {
+      4L
+    }
+  }
+  cols[["Rule_case"]] <- vapply(specs, case_of, integer(1))
   tibble::as_tibble(cols)
 }
 
@@ -308,23 +330,33 @@ test_that("rule case 4 patterns (LLL, LH mixed, HB) are Unclassified without sta
   expect_equal(get_row(res, "c5_HB")$Control_Rule_Case, 4L)
 })
 
-test_that("HHB control requires B-replicate Heavy fraction >= 0.95 when the optional gate is enabled", {
-  gated <- serum_source_params(case2_hhb_min_heavy_fraction = 0.95)
-  res <- run_rule_analysis(list(
-    # B replicate Heavy fraction = 500/1500 = 0.33 -> gate fails -> Unclassified
+test_that("the optional HHB gate is an upstream case-assignment detail", {
+  # The package never gates by itself: with the same HHB-style control
+  # pattern (2 H-only + 1 B replicate) the branch follows the DECLARED
+  # Rule_case, whatever params$case2_hhb_min_heavy_fraction says.
+  specs <- list(
     hhb_low = spec(list(hh, hh, bb), rep3(list(c(2000, 100), c(2100, 0), c(1900, 0)))),
-    # B replicate Heavy fraction = 19000/20000 = 0.95 -> case 2 applies
     hhb_ok  = spec(list(hh, hh, c(1000, 19000)),
                    rep3(list(c(2000, 100), c(2100, 0), c(1900, 0))))
-  ), params = gated)
+  )
+  gated <- serum_source_params(case2_hhb_min_heavy_fraction = 0.95)
+  res <- run_rule_analysis(specs, params = gated)
+  # fixture stand-in derives case 2 for both patterns (gating is upstream)
+  expect_equal(get_row(res, "hhb_low")$Control_Rule_Case, 2L)
+  expect_equal(get_row(res, "hhb_ok")$Control_Rule_Case, 2L)
+  expect_equal(get_row(res, "hhb_low")$classification, "Acquired-only (Level 1)")
+  expect_equal(get_row(res, "hhb_ok")$classification, "Acquired-only (Level 1)")
 
-  low <- get_row(res, "hhb_low")
-  expect_equal(low$Control_Rule_Case, 4L)
-  expect_equal(low$classification, "Unclassified")
-
-  ok <- get_row(res, "hhb_ok")
-  expect_equal(ok$Control_Rule_Case, 2L)
-  expect_equal(ok$classification, "Acquired-only (Level 1)")
+  # When the analyst classifies the low-Heavy B replicate as case 4
+  # (gate failed upstream), the protein becomes Unclassified.
+  data <- make_rule_data(specs)
+  data$Rule_case[data[["Protein IDs"]] == "hhb_low"] <- 4L
+  prep <- prepare_long_data(data, make_rule_sample_info())
+  res2 <- ag(prep$lh_long, prep$annotation, "CTL", "TGT",
+             params = gated, global_fraction_sd_floor = 0.02)
+  low2 <- get_row(res2, "hhb_low")
+  expect_equal(low2$Control_Rule_Case, 4L)
+  expect_equal(low2$classification, "Unclassified")
 })
 
 # ---- v9 Acquired-only Heavy-channel constraint (rule cases 1/2) ------------

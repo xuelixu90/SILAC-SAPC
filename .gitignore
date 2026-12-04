@@ -14,5 +14,6 @@ Thumbs.db
 # --- IDE / AI tool state ---
 .workbuddy/
 
-# --- Legacy local-only rule-case assignment (superseded by R/rule_case.R) ---
+# --- Legacy local-only rule-case assignment (superseded by input column) ---
+case_column_3rep_local.R
 docs/report_source/output/

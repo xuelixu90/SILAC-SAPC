@@ -13,9 +13,9 @@ run_core_analysis(
   params = serum_source_params(),
   annotation_cols = c(protein_ids = "Protein IDs", representative_id =
     "Representative ID", protein_names = "Protein names", gene_names = "Gene names",
-    in_house_db = "In_house_db", plasma_atlas_db = "Plasma_Altas_db"),
-  na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!"),
-  assign_case_fn = assign_rule_case
+    in_house_db = "In_house_db", plasma_atlas_db = "Plasma_Altas_db", rule_case =
+    "Rule_case"),
+  na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!")
 )
 }
 \arguments{
@@ -40,9 +40,6 @@ names (defaults match the NP_1 MaxQuant workbook).}
 
 \item{na}{character vector of values to treat as missing when reading the
 workbook}
-
-\item{assign_case_fn}{case-assignment function, passed through to
-[analyze_one_group()]; defaults to the shipped [assign_rule_case()]}
 }
 \value{
 a list with elements `lh_long`, `annotation`, `data_converted`,

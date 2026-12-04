@@ -1643,9 +1643,9 @@ annotation_cols &lt;- c(protein_ids = &quot;Protein IDs&quot;,
 output_dir      &lt;- &quot;output&quot;
 dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
 
-# Case assignment: the shipped default assign_rule_case() is
-# replicate-count agnostic (any number of replicates &gt;= 2).
-# Supply your own via assign_case_fn to override it.
+# Rule cases: read from the input `Rule_case` column (integer 1-4 per
+# protein), which you classified beforehand from the control channels.
+# Proteins without a valid 1-4 value become Rule_case_uncovered.
 
 # Thresholds (defaults)
 data.frame(Parameter = names(params), Value = as.character(unlist(params))) %&gt;%

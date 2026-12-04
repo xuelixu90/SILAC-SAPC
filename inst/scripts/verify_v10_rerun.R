@@ -8,9 +8,10 @@ suppressPackageStartupMessages({
 })
 pkg_dir <- "F:/WYF/NP_1/提交/SerumSourceAnalyzer"
 for (f in c("helpers.R", "params.R", "prepare.R", "sample_mapping.R",
-            "rule_case.R", "analysis.R", "run_core_analysis.R")) {
+            "analysis.R", "run_core_analysis.R")) {
   source(file.path(pkg_dir, "R", f), encoding = "UTF-8")
 }
+source(file.path(pkg_dir, "case_column_3rep_local.R"), encoding = "UTF-8")
 
 params      <- serum_source_params()
 sample_info <- build_sample_info()
@@ -20,7 +21,9 @@ if (which_run == "5284") {
   dat <- file.path(Sys.getenv("TEMP"), "fig5a_report",
                    "EV_PC_corona_dataset.xlsx")
   out_dir <- "F:/WYF/NP_1/提交/results_v10VERIFY_5284"
-  prepared <- prepare_long_data(read_excel(dat, sheet = 1), sample_info,
+  d5284 <- read_excel(dat, sheet = 1)
+  d5284$Rule_case <- add_case_column_3rep(d5284)
+  prepared <- prepare_long_data(d5284, sample_info,
     min_light_dominance_ratio = params$min_light_dominance_ratio,
     case2_min_light_ratio = params$case2_min_light_ratio)
   suffix <- ""
@@ -50,6 +53,7 @@ if (which_run == "5284") {
     dplyr::left_join(ann_map, by = "rep")
   mrb_f$`Representative ID` <- mrb_f$rep
   mrb_f$rep <- NULL
+  mrb_f$Rule_case <- add_case_column_3rep(mrb_f)
   prepared <- prepare_long_data(mrb_f, sample_info,
     min_light_dominance_ratio = params$min_light_dominance_ratio,
     case2_min_light_ratio = params$case2_min_light_ratio)

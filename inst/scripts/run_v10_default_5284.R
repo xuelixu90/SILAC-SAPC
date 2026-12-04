@@ -16,18 +16,24 @@ suppressPackageStartupMessages({
 
 pkg_dir <- "F:/WYF/NP_1/提交/SerumSourceAnalyzer"
 for (f in c("helpers.R", "params.R", "prepare.R", "sample_mapping.R",
-            "rule_case.R", "analysis.R", "run_core_analysis.R")) {
+            "analysis.R", "run_core_analysis.R")) {
   source(file.path(pkg_dir, "R", f), encoding = "UTF-8")
 }
+# LOCAL ONLY: our 3-replicate control rule, injecting the `Rule_case`
+# input column (gitignored; public users supply the column themselves).
+source(file.path(pkg_dir, "case_column_3rep_local.R"), encoding = "UTF-8")
 
 dat_5284 <- file.path(Sys.getenv("TEMP"), "fig5a_report",
                       "EV_PC_corona_dataset.xlsx")
+fig5a <- read_excel(dat_5284, sheet = 1)
+fig5a$Rule_case <- add_case_column_3rep(fig5a)
+
 out_root <- "F:/WYF/NP_1/提交"
 tag      <- "5284"
 
 params      <- serum_source_params()   # v10 defaults, no overrides
 sample_info <- build_sample_info()
-prepared <- prepare_long_data(read_excel(dat_5284, sheet = 1), sample_info,
+prepared <- prepare_long_data(fig5a, sample_info,
   min_light_dominance_ratio = params$min_light_dominance_ratio,
   case2_min_light_ratio = params$case2_min_light_ratio)
 ucev <- compute_ucev_background(prepared$lh_long, "UCEV",

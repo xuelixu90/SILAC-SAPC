@@ -11,7 +11,8 @@ prepare_long_data(
   case2_min_light_ratio = 0.1,
   annotation_cols = c(protein_ids = "Protein IDs", representative_id =
     "Representative ID", protein_names = "Protein names", gene_names = "Gene names",
-    in_house_db = "In_house_db", plasma_atlas_db = "Plasma_Altas_db")
+    in_house_db = "In_house_db", plasma_atlas_db = "Plasma_Altas_db", rule_case =
+    "Rule_case")
 )
 }
 \arguments{
@@ -25,7 +26,9 @@ prepare_long_data(
 actual column names in the workbook. Required keys: `protein_ids`,
 `protein_names`, `gene_names`. Optional keys: `representative_id`,
 `in_house_db`, `plasma_atlas_db` (only used for output annotation;
-filled with `NA` when the column is absent). Defaults match the NP_1
+filled with `NA` when the column is absent) and `rule_case` (the
+pre-classified control rule case, integer 1-4; proteins without a
+valid value become `Rule_case_uncovered`). Defaults match the NP_1
 MaxQuant annotation workbook.}
 }
 \value{

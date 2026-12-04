@@ -14,9 +14,12 @@ suppressPackageStartupMessages({
 
 pkg_dir <- "F:/WYF/NP_1/提交/SerumSourceAnalyzer"
 for (f in c("helpers.R", "params.R", "prepare.R", "sample_mapping.R",
-            "rule_case.R", "analysis.R", "run_core_analysis.R")) {
+            "analysis.R", "run_core_analysis.R")) {
   source(file.path(pkg_dir, "R", f), encoding = "UTF-8")
 }
+# LOCAL ONLY: our 3-replicate control rule, injecting the `Rule_case`
+# input column (gitignored; public users supply the column themselves).
+source(file.path(pkg_dir, "case_column_3rep_local.R"), encoding = "UTF-8")
 
 supp2   <- "F:/WYF/NP_1/Shi_Supplementary_Data_2（即Proteomic_data-20261116-final）.xlsx"
 mrb_xl  <- "F:/WYF/NP_1/MaxQuant_SILAC_MRB_harmonized.xlsx"
@@ -52,6 +55,7 @@ mrb_f <- mrb_f %>% select(-any_of(unname(name_map))) %>%
   left_join(ann_map, by = "rep")
 mrb_f$`Representative ID` <- mrb_f$rep
 mrb_f$rep <- NULL
+mrb_f$Rule_case <- add_case_column_3rep(mrb_f)
 
 params      <- serum_source_params()   # v10 defaults, no overrides
 sample_info <- build_sample_info()

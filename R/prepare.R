@@ -88,7 +88,9 @@ prepare_annotation <- function(data, annotation_cols = c(
 #'   actual column names in the workbook. Required keys: `protein_ids`,
 #'   `protein_names`, `gene_names`. Optional keys: `representative_id`,
 #'   `in_house_db`, `plasma_atlas_db` (only used for output annotation;
-#'   filled with `NA` when the column is absent). Defaults match the NP_1
+#'   filled with `NA` when the column is absent) and `rule_case` (the
+#'   pre-classified control rule case, integer 1-4; proteins without a
+#'   valid value become `Rule_case_uncovered`). Defaults match the NP_1
 #'   MaxQuant annotation workbook.
 #' @return list with elements `data_converted`, `annotation`, `lh_long`
 #' @export
@@ -102,17 +104,20 @@ prepare_long_data <- function(raw_data,
                                 protein_names = "Protein names",
                                 gene_names = "Gene names",
                                 in_house_db = "In_house_db",
-                                plasma_atlas_db = "Plasma_Altas_db"
+                                plasma_atlas_db = "Plasma_Altas_db",
+                                rule_case = "Rule_case"
                               )) {
   eps <- 1e-12
   ann <- as.list(annotation_cols)
 
-  ## `representative_id`, `in_house_db` and `plasma_atlas_db` are optional:
-  ## they only feed output annotation (row label / Database_evidence) and are
-  ## never used by the classification itself. When the mapped column is
-  ## absent from the input, a placeholder NA column is added so the analysis
-  ## runs unchanged.
-  optional_keys <- c("representative_id", "in_house_db", "plasma_atlas_db")
+  ## `representative_id`, `in_house_db`, `plasma_atlas_db` and `rule_case`
+  ## are optional:
+  ## they only feed output annotation (row label / Database_evidence) or the
+  ## rule-case branches (missing -> Rule_case_uncovered) and are never a
+  ## hard requirement. When the mapped column is absent from the input, a
+  ## placeholder NA column is added so the analysis runs unchanged.
+  optional_keys <- c("representative_id", "in_house_db", "plasma_atlas_db",
+                     "rule_case")
   required_anno <- unname(unlist(ann[setdiff(names(ann), optional_keys)]))
   missing_anno <- setdiff(required_anno, names(raw_data))
   if (length(missing_anno) > 0) {
@@ -129,6 +134,15 @@ prepare_long_data <- function(raw_data,
     if (!ann[[k]] %in% names(raw_data)) {
       raw_data[[ann[[k]]]] <- NA_character_
     }
+  }
+
+  ## `rule_case`: the pre-classified control rule case (integer 1-4) per
+  ## protein, supplied as an input column (default name `Rule_case`,
+  ## renamable via annotation_cols$rule_case). Optional: proteins without a
+  ## valid 1-4 value become `Rule_case_uncovered` downstream.
+  rule_case_key <- if (is.null(ann$rule_case)) "Rule_case" else ann$rule_case
+  if (!rule_case_key %in% names(raw_data)) {
+    raw_data[[rule_case_key]] <- NA_integer_
   }
   annotation_cols <- unlist(ann)
 
@@ -157,6 +171,14 @@ prepare_long_data <- function(raw_data,
 
   annotation <- prepare_annotation(data, annotation_cols = annotation_cols)
 
+  # Carry the input `Rule_case` column (1-4, see analysis.R) into the
+  # long table; invalid / missing values become NA -> Rule_case_uncovered.
+  data$Rule_case_input <- suppressWarnings(
+    as.integer(data[[rule_case_key]])
+  )
+  data$Rule_case_input[!data$Rule_case_input %in% 1:4] <- NA_integer_
+  case_map <- data[, c("Protein_Row_ID", "Rule_case_input")]
+
   lh_long <- purrr::map_dfr(
     seq_len(nrow(sample_info)),
     function(i) {
@@ -170,6 +192,7 @@ prepare_long_data <- function(raw_data,
       )
     }
   ) %>%
+    dplyr::left_join(case_map, by = "Protein_Row_ID") %>%
     dplyr::mutate(
       Paired_LH_Valid_Rep =
         is.finite(Light_raw) & Light_raw > 0 &

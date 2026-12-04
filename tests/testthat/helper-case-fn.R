@@ -1,9 +1,6 @@
-# Helper wrappers for the rule tests.
-#
-# The shipped default assignment (assign_rule_case) is used throughout;
-# these wrappers keep the test call sites short. A separate test file
-# (test-assign-case-fn.R) covers overriding assign_case_fn with a
-# user-defined function.
+# Helper wrappers for the rule tests (plain pass-through; kept so the
+# test call sites stay short). The rule case is an INPUT column in these
+# fixtures; a separate test file covers the `Rule_case` column handling.
 
 ag <- function(...) {
   analyze_one_group(...)

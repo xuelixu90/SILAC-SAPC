@@ -9,6 +9,8 @@ make_mini_data <- function() {
     `Gene names` = c("ALB", "RES", "ACQ"),
     In_house_db = c("in_house_serum", NA, NA),
     Plasma_Altas_db = c("PA001", NA, "PA003"),
+    # Pre-classified control rule case (input column, 1-4):
+    Rule_case = c(3, 3, 1),
     # control group CTR, 2 reps
     "Intensity L C1" = c(1000, 1000, NA),
     "Intensity H C1" = c(500, 500, NA),

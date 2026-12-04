@@ -17,13 +17,6 @@
 #' @param params parameters from [serum_source_params()]
 #' @param global_fraction_sd_floor background SD floor from
 #'   [compute_ucev_background()]
-#' @param assign_case_fn case-assignment function. Defaults to the shipped
-#'   [assign_rule_case()], which is replicate-count agnostic (works for any
-#'   number of replicates >= 2). Supply your own design-specific
-#'   `function(ref_one, params)` returning a list with `rule_case`
-#'   (integer 1-4) plus the control channel counts (`ref_L_pos`,
-#'   `ref_H_pos`, `n_ref_both`, `n_ref_H_only`, `n_ref_L_only`,
-#'   `n_ref_detect`) to override it
 #' @return tibble with one row per protein and all statistics
 #' @export
 analyze_one_group <- function(lh_long,
@@ -32,8 +25,7 @@ analyze_one_group <- function(lh_long,
                               target_group,
                               params = serum_source_params(),
                               global_fraction_sd_floor =
-                                params$minimum_fraction_sd_floor,
-                              assign_case_fn = assign_rule_case) {
+                                params$minimum_fraction_sd_floor) {
   eps <- params$eps
   comparison_name <- paste0(target_group, "_vs_", reference_group)
 
@@ -69,21 +61,21 @@ analyze_one_group <- function(lh_long,
     n_tgt_high_pep_l_dom <- sum(tgt_one$High_Pep_L_Dominant_Rep, na.rm = TRUE)
     n_tgt_single_pep_l_dom <- sum(tgt_one$Single_Pep_L_Dominant_Rep, na.rm = TRUE)
 
-    # ---- Control rule-case assignment ----
-    # Default: the shipped assign_rule_case() (replicate-count agnostic).
-    # Override with your own design-specific function via assign_case_fn.
-    # The only contract is the returned list: `rule_case` (integer 1-4)
-    # selects the downstream branch (1/2 -> Acquired-only, 3 ->
-    # Source-corrected, 4 -> Unclassified); the channel counts are plain
-    # bookkeeping carried into the output columns.
-    rc <- assign_case_fn(ref_one, params)
-    ref_L_pos <- rc$ref_L_pos
-    ref_H_pos <- rc$ref_H_pos
-    n_ref_both <- rc$n_ref_both
-    n_ref_H_only <- rc$n_ref_H_only
-    n_ref_L_only <- rc$n_ref_L_only
-    n_ref_detect <- rc$n_ref_detect
-    rule_case <- rc$rule_case
+    # ---- Control rule case (input column `Rule_case`, values 1-4) ----
+    # The rule case is NOT computed here: it is pre-classified upstream and
+    # carried in as the `Rule_case` column (one value per protein; see
+    # prepare_long_data). 1/2 -> Acquired-only, 3 -> Source-corrected,
+    # 4 -> Unclassified; missing/invalid values -> Rule_case_uncovered.
+    # Channel counts below are plain bookkeeping carried into the output.
+    ref_L_pos <- is.finite(ref_one$Light_raw) & ref_one$Light_raw > 0
+    ref_H_pos <- is.finite(ref_one$Heavy_raw) & ref_one$Heavy_raw > 0
+    n_ref_both <- sum(ref_L_pos & ref_H_pos)
+    n_ref_H_only <- sum(!ref_L_pos & ref_H_pos)
+    n_ref_L_only <- sum(ref_L_pos & !ref_H_pos)
+    n_ref_detect <- n_ref_both + n_ref_H_only + n_ref_L_only
+    rc_case <- unique(ref_one$Rule_case_input)
+    rc_case <- rc_case[!is.na(rc_case)]
+    rule_case <- if (length(rc_case) == 1L) as.integer(rc_case) else NA_integer_
 
     # ---- target-side Heavy channel guard for Acquired-only (rule cases 1/2) ----
     # Plan A ("standard"): rule case 1 requires target H > 0 in at most one
@@ -92,7 +84,7 @@ analyze_one_group <- function(lh_long,
     # Rule case 2: no H constraint; light dominance is evaluated with the
     #   loose ratio floor (params$case2_min_light_ratio, default 0.1).
     n_tgt_H_pos <- sum(is.finite(tgt_one$Heavy_raw) & tgt_one$Heavy_raw > 0)
-    acq_h_ok <- if (rule_case == 1L) {
+    acq_h_ok <- if (isTRUE(rule_case == 1L)) {
       if (identical(params$case1_h_constraint, "none")) {
         TRUE
       } else {
@@ -106,7 +98,7 @@ analyze_one_group <- function(lh_long,
     # Acquired-only (control patterns 1/2): L-dominant replicates with peptide
     # support. Rule case 2 uses the loose dominance set; rule case 1 the
     # strict set.
-    if (rule_case == 2L) {
+    if (isTRUE(rule_case == 2L)) {
       n_dom <- sum(tgt_one$Target_L_Dominant_Loose_Rep, na.rm = TRUE)
       n_dom_high <- sum(tgt_one$High_Pep_L_Dominant_Loose_Rep, na.rm = TRUE)
       n_dom_single <- sum(tgt_one$Single_Pep_L_Dominant_Loose_Rep, na.rm = TRUE)
@@ -177,7 +169,10 @@ analyze_one_group <- function(lh_long,
     est_serum_frac <- NA_real_
     serum_frac_cv <- NA_real_
 
-    if (rule_case %in% c(1L, 2L)) {
+    if (is.na(rule_case)) {
+      # ---- input has no valid `Rule_case` value for this protein ----
+      classification <- "Rule_case_uncovered"
+    } else if (rule_case %in% c(1L, 2L)) {
       # ---- no reliable control baseline: acquired-only branches ----
       target_light_fraction <- safe_median(rx[tgt_one$Target_L_Dominant_Rep])
       tgt_sd_raw <- robust_sd(rx[tgt_one$Target_L_Dominant_Rep])

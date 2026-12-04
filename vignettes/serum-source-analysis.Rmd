@@ -30,9 +30,11 @@ we compare each target group's **Light fraction** (Light / (Light+Heavy))
 against the control group UCEV, whose variation defines the background
 noise floor.
 
-Each control replicate is first typed from its raw channels
-(`0` = not detected, `H` = Heavy only, `L` = Light only, `B` = both
-channels); the combination maps to one of four rule cases:
+Every protein carries a **pre-assigned rule case** (input column
+`Rule_case`, integer 1-4) that reflects how its control replicates
+behave (`0` = not detected, `H` = Heavy only, `L` = Light only,
+`B` = both channels). The package never assigns cases itself — how the
+cases are derived is entirely up to the analyst:
 
 - **Rule cases 1/2** (control has at most one detection, or is
   Heavy-only): no usable control Light baseline. Qualifying proteins go
@@ -56,14 +58,11 @@ channels); the combination maps to one of four rule cases:
 - **p0 source correction** then turns the excess into an estimated serum
   fraction (0-1) per protein.
 
-> The control rule-case assignment defaults to the shipped
-> `assign_rule_case()`, which is replicate-count agnostic (works for any
-> number of replicates >= 2: the thresholds are all of the form
-> ">= 2 replicates of a type"). Override it with your own
-> design-specific function via `assign_case_fn` — the only contract is
-> `function(ref_one, params)` returning a list with `rule_case`
-> (integer 1-4) plus the control channel counts. Only the case number
-> drives the downstream branches.
+> The rule case must be supplied **as an input column** (default name
+> `Rule_case`, integer 1-4; renamable via `annotation_cols$rule_case`).
+> Proteins without a valid 1-4 value become `Rule_case_uncovered`. The
+> downstream branches only look at the case number, so any
+> replicate-count or design-specific classification scheme can be used.
 
 The package does the **computation only**. Plots, CSV/XLSX output, the
 Markdown report and the notebook are provided by a separate downstream
@@ -95,6 +94,7 @@ mini <- tibble::tibble(
   `Gene names` = c("ALB", "RES", "ACQ"),
   In_house_db = c("in_house_serum", NA, NA),
   Plasma_Altas_db = c("PA001", NA, "PA003"),
+  Rule_case = c(3, 3, 1),
   "Intensity L C1" = c(1000, 1000, NA), "Intensity H C1" = c(500, 500, NA),
   "Intensity L C2" = c(1100, 950, NA), "Intensity H C2" = c(550, 480, NA),
   "Intensity L T1" = c(2000, 1000, 1500), "Intensity H T1" = c(400, 480, NA),
@@ -130,7 +130,7 @@ bg   <- compute_ucev_background(prep$lh_long, "CTR")
 
 res  <- analyze_one_group(prep$lh_long, prep$annotation, "CTR", "TGT",
                           global_fraction_sd_floor = bg$global_fraction_sd_floor)
-                          # assign_case_fn defaults to assign_rule_case()
+                          # rule cases come from the input `Rule_case` column
 
 res %>%
   dplyr::select(Protein_Row_ID, assigned_case, Control_Rule_Case,

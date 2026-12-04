@@ -26,8 +26,6 @@
 #'   names (defaults match the NP_1 MaxQuant workbook).
 #' @param na character vector of values to treat as missing when reading the
 #'   workbook
-#' @param assign_case_fn case-assignment function, passed through to
-#'   [analyze_one_group()]; defaults to the shipped [assign_rule_case()]
 #' @return a list with elements `lh_long`, `annotation`, `data_converted`,
 #'   `ucev_sd`, `global_fraction_sd_floor`, `results` (all comparisons,
 #'   without calibrated columns), `all_merged` (with calibrated columns),
@@ -45,10 +43,10 @@ run_core_analysis <- function(input_file,
                                 protein_names = "Protein names",
                                 gene_names = "Gene names",
                                 in_house_db = "In_house_db",
-                                plasma_atlas_db = "Plasma_Altas_db"
+                                plasma_atlas_db = "Plasma_Altas_db",
+                                rule_case = "Rule_case"
                               ),
-                              na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!"),
-                              assign_case_fn = assign_rule_case) {
+                              na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!")) {
   # Auto-infer target groups from the sample mapping if not supplied
   if (is.null(target_groups)) {
     all_groups <- unique(sample_info$group)
@@ -90,7 +88,6 @@ run_core_analysis <- function(input_file,
     message("--> Processing: ", comparison_name)
 
     cmp_results <- analyze_one_group(
-      assign_case_fn = assign_case_fn,
       lh_long = prepared$lh_long,
       annotation_data = prepared$annotation,
       reference_group = reference_group,

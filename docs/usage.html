@@ -78,10 +78,12 @@ biological replicate):</p>
 <tr><td>Peptide count <b>(required)</b></td><td><code>Unique peptides UCEV_1</code></td><td>Number of unique peptides identified</td></tr>
 <tr><td>Annotation <b>(3 required)</b></td><td><code>Protein IDs</code>, <code>Protein names</code>, <code>Gene names</code></td><td>Protein identity information</td></tr>
 <tr><td>Annotation (optional)</td><td><code>Representative ID</code>, <code>In_house_db</code>, <code>Plasma_Altas_db</code></td><td>Row label and database-evidence annotation</td></tr>
+<tr><td>Rule case (optional)</td><td><code>Rule_case</code></td><td>Pre-classified control rule case, integer 1&ndash;4 per protein; proteins without a valid value become <code>Rule_case_uncovered</code></td></tr>
 </table>
-<div class="plain"><b>No case column needed:</b> the rule case (1-4) is
-computed automatically per protein from the control group's Light/Heavy
-channels &mdash; you never supply it in the file.<br><br>
+<div class="plain"><b>Rule case column:</b> you classify each protein's control
+behavior beforehand (integer 1&ndash;4, one per protein) and put it in the
+<code>Rule_case</code> column of your file &mdash; the package only consumes
+the case number and never assigns cases itself.<br><br>
 <b>Group structure:</b> one control group plus one or more target groups,
 declared via <code>sample_info</code> (columns
 <code>sample_id</code>, <code>group</code>, plus the three column names per
@@ -122,8 +124,8 @@ remotes::install_github("xuelixu90/SILAC-SAPC")</code></pre>
 my_excel <- "F:/data/my_MaxQuant.xlsx"
 
 # Run the analysis
-# (the default case assignment assign_rule_case() works for any number of
-#  replicates >= 2; supply assign_case_fn = your_function to override it)
+# (rule cases are read from the `Rule_case` column of your Excel file;
+#  proteins without a valid 1-4 value become Rule_case_uncovered)
 core <- run_core_analysis(input_file = my_excel)</code></pre>
 <div class="plain">The console prints progress, e.g. <code>Processing: DGEV_PC_1-3_vs_UCEV</code>.<br>
 When it finishes, all results are stored in the variable <code>core</code>.</div>

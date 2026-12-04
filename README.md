@@ -25,12 +25,11 @@ really carried by serum, or is it just background / residual EV material?**
 > notebook live in a separate downstream script:
 > [`downstream/downstream_analysis.R`](downstream/downstream_analysis.R).
 
-> **Control rule-case assignment.** The package ships a general default,
-> [`assign_rule_case()`](R/rule_case.R): per replicate the control channels
-> are typed `0`/`H`/`L`/`B` and the pattern maps to rule cases 1-4 — all
-> thresholds are of the form ">= 2 replicates of a type", so it works for
-> **any number of replicates >= 2**. Override it with your own
-> design-specific rule via `assign_case_fn` (see Section 5.3).
+> **Control rule-case assignment.** The rule case (integer 1-4) that drives
+> the classification branches is **provided by you** as an input column
+> (`Rule_case`, default name; renamable via `annotation_cols$rule_case`).
+> How the cases are derived from the control Light/Heavy channels is
+> entirely up to the analyst — the package consumes only the case number.
 
 ---
 
@@ -60,7 +59,7 @@ MaxQuant annotated table (xlsx)
         v
 +---------------------------------------------+
 | analyze_one_group()   for each target group |
-|   control replicates typed 0/H/L/B ->       |
+|   pre-assigned Rule_case (input column) ->  |
 |   four rule cases:                          |
 |   Case 1/2: no usable control Light         |
 |     baseline -> Acquired-only L1/L2         |
@@ -106,6 +105,7 @@ holds three groups of columns:
 | `Representative ID` | optional | Output row label (NA placeholder if absent) |
 | `In_house_db` | optional | Database-evidence annotation |
 | `Plasma_Altas_db` | optional | Database-evidence annotation |
+| `Rule_case` | optional (renamable) | Pre-classified control rule case, integer 1-4; proteins without a valid value become `Rule_case_uncovered` |
 
 **B. Per-sample intensity/peptide columns** — three columns per biological
 sample; names are free but must match `sample_info` (default prefixes
@@ -119,9 +119,9 @@ shown):
 
 **C. Sample-to-group mapping** — supplied via `sample_info`
 (`build_sample_info()`): `sample_id`, `group`, and the three column names
-above per sample. There is **no case column in the input**: the control
-rule case is computed per protein at runtime from the control group's
-Light/Heavy channels by `assign_rule_case()`.
+above per sample. The input workbook should carry a **`Rule_case` column**
+(integer 1-4, one value per protein; see the annotation table above) that
+you classified beforehand from the control group's Light/Heavy channels.
 
 Notes:
 
@@ -213,7 +213,6 @@ print(core$case_summary, n = 100)
 | `params` | `serum_source_params()` | Loosen/tighten thresholds (Section 8) |
 | `annotation_cols` | NP_1 column names | Your workbook uses different column names |
 | `na` | MaxQuant NA strings | Other missing-value codes in your table |
-| `assign_case_fn` | `assign_rule_case()` | A custom case-assignment rule (any replicate count >= 2; see Section 5.3) |
 
 `annotation_cols` is the one to watch for new datasets - it maps logical
 keys to the actual column names in **your** workbook. Only `protein_ids`,
@@ -310,9 +309,10 @@ thresholds stable for very quiet proteins.
 
 ### 5.3 Classification rules
 
-**Step 1 — control rule case.** Each control replicate is typed from the
-raw channels: `0` not detected, `H` Heavy only, `L` Light only, `B` both.
-The combination maps to one of four rule cases:
+**Step 1 — control rule case (input column).** Each protein arrives with a
+pre-classified `Rule_case` (integer 1-4) that you derived from the control
+replicates' raw channels (`0` not detected, `H` Heavy only, `L` Light only,
+`B` both). The mapping used in the NP_1 analysis:
 
 | Case | Control pattern | Branch |
 |---|---|---|
@@ -321,9 +321,9 @@ The combination maps to one of four rule cases:
 | 3 | Both channels reliably detected | Source-corrected |
 | 4 | Labeling failure or conflict — all remaining patterns | Unclassified |
 
-> The case assignment defaults to the shipped `assign_rule_case()`
-> (replicate-count agnostic); the downstream computation only consumes the
-> case number.
+> The case must be supplied in the input data; the downstream computation
+> only consumes the case number. Proteins without a valid 1-4 value become
+> `Rule_case_uncovered`.
 
 **Step 2 — Acquired-only (cases 1/2).** Case 1 applies a Heavy-channel
 guard: the target may have Heavy > 0 in at most one replicate. Case 2 has
@@ -358,8 +358,11 @@ requires serum-fraction CV <= 0.50:
 | Ambiguous | Everything else |
 
 Case-4 proteins remain `Unclassified`; when the control case is known but
-the target lacks usable data the protein is `Target_group_missing`
-(uncovered control combinations would be `Rule_case_uncovered`).### 4.4 Peptide-evidence columns in the outputs
+the target lacks usable data the protein is `Target_group_missing`.
+Proteins whose input `Rule_case` is missing or outside 1-4 become
+`Rule_case_uncovered`.
+
+### 4.4 Peptide-evidence columns in the outputs
 
 To make the Level 1 / Level 2 evidence explicit, each result row carries
 per-replicate evidence counters and a plain label:
@@ -406,20 +409,10 @@ si   <- build_sample_info()                # 2. sample->group mapping (en dash n
 prep <- prepare_long_data(raw, si)         # 3. long table + annotation
 bg   <- compute_ucev_background(prep$lh_long)  # 4. background noise floor
 
-# 5. (optional) your own case-assignment rule; the shipped default
-#    assign_rule_case() already works for any number of replicates >= 2
-my_assign_case <- function(ref_one, params) {
-  # ... your design-specific control-pattern logic ...
-  list(rule_case       = ...,        # integer 1-4
-       ref_L_pos       = ..., ref_H_pos = ...,
-       n_ref_both      = ..., n_ref_H_only = ...,
-       n_ref_L_only    = ..., n_ref_detect = ...)
-}
-
-r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 6. classify one group
+r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 5. classify one group
                         "UCEV", "UCEVPC",
                         global_fraction_sd_floor = bg$global_fraction_sd_floor)
-# pass assign_case_fn = my_assign_case only if you need a custom rule
+# the rule cases come from the input `Rule_case` column of your workbook
 ```
 
 ## 7. Exported Core Functions
@@ -430,7 +423,6 @@ r1 <- analyze_one_group(prep$lh_long, prep$annotation,   # 6. classify one group
 | `build_sample_info()` | Default sample-to-column mapping for the NP_1 dataset |
 | `prepare_long_data()` | Build the long-format Heavy/Light table + annotation |
 | `compute_ucev_background()` | Estimate the background noise floor from UCEV |
-| `assign_rule_case()` | Default control rule-case assignment (any replicate count >= 2) |
 | `analyze_one_group()` | Classify one target group against one control |
 | `calibrate_serum_light()` | Convert excess into calibrated serum Light intensity |
 | `run_core_analysis()` | Run the whole computation in one call (no I/O) |
