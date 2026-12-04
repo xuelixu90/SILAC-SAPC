@@ -79,12 +79,17 @@ biological replicate):</p>
 <tr><td>Annotation <b>(3 required)</b></td><td><code>Protein IDs</code>, <code>Protein names</code>, <code>Gene names</code></td><td>Protein identity information</td></tr>
 <tr><td>Annotation (optional)</td><td><code>Representative ID</code>, <code>In_house_db</code>, <code>Plasma_Altas_db</code></td><td>Row label and database-evidence annotation</td></tr>
 </table>
-<div class="plain"><b>Group structure:</b> at least one control group and one
-target group, declared via <code>sample_info</code> (columns
+<div class="plain"><b>No case column needed:</b> the rule case (1-4) is
+computed automatically per protein from the control group's Light/Heavy
+channels &mdash; you never supply it in the file.<br><br>
+<b>Group structure:</b> one control group plus one or more target groups,
+declared via <code>sample_info</code> (columns
 <code>sample_id</code>, <code>group</code>, plus the three column names per
-sample). The default matches the NP_1 design: control group
-<code>UCEV</code> + 4 target groups, 3 replicates each. Column names are
-free as long as they match <code>sample_info</code>.<br><br>
+sample). <code>reference_group</code> (default <code>"UCEV"</code>) and
+the number of target groups / replicates are parameters &mdash; the
+NP_1 design (UCEV control + 4 target groups, 3 replicates each) is only
+the default. Column names are free as long as they match
+<code>sample_info</code>.<br><br>
 <b>Missing values:</b> leave intensity cells empty, or <code>NA</code>/<code>NaN</code>.</div>
 <div class="plain"><b>Remember two paths:</b><br>
 &rarr; Where your Excel file lives (e.g. <code>F:/data/my_MaxQuant.xlsx</code>)<br>

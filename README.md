@@ -119,12 +119,24 @@ shown):
 
 **C. Sample-to-group mapping** — supplied via `sample_info`
 (`build_sample_info()`): `sample_id`, `group`, and the three column names
-above per sample. The default mapping matches the NP_1 design: 1 control
-group (`UCEV`, 3 replicates) + 4 target groups x 3 replicates. The control
-is referenced by `reference_group` (default `"UCEV"`).
+above per sample. There is **no case column in the input**: the control
+rule case is computed per protein at runtime from the control group's
+Light/Heavy channels by `assign_rule_case()`.
 
-Missing values: leave intensity cells empty or as `NA`/`NaN` (custom
-codes via the `na` argument).
+Notes:
+
+- `reference_group` is a parameter (default `"UCEV"`, matching the NP_1
+  defaults of `build_sample_info()`). Any group in `sample_info` can be
+  the control.
+- Target groups are all remaining groups by default (`target_groups =
+  NULL` auto-detect) — one or more target groups both work, each
+  analysed against the control.
+- Replicate count is free (>= 2 recommended); the default 3 replicates
+  per group only reflects the NP_1 design and can be changed by passing
+  your own `sample_info`.
+- Column names are free as long as they match `sample_info`; missing
+  values are empty cells or `NA`/`NaN` (custom codes via the `na`
+  argument).
 
 ## 3. Installation
 
