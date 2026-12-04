@@ -461,6 +461,8 @@ p <- serum_source_params(
   background_multiplier_high = 3,       # sigma multiplier for high confidence
   background_multiplier_medium = 2,     # sigma multiplier for medium confidence
   min_light_dominance_ratio = 0.70,     # L/(L+H) cutoff for Light dominance
+                                        # (case 1 strict set)
+  case2_min_light_ratio = 0.10,         # L/(L+H) loose set for case 2
   min_valid_reps = 2,                   # minimum valid replicates required
   n_replicates = 3                      # expected replicates per group
 )
