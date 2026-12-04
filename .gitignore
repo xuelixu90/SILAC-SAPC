@@ -13,3 +13,8 @@ Thumbs.db
 
 # --- IDE / AI tool state ---
 .workbuddy/
+
+# --- Local-only rule-case assignment (3-replicate design, not for upload) ---
+R/rule_case_3rep_local.R
+man/assign_rule_case_3rep.Rd
+docs/report_source/output/

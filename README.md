@@ -25,12 +25,12 @@ really carried by serum, or is it just background / residual EV material?**
 > notebook live in a separate downstream script:
 > [`downstream/downstream_analysis.R`](downstream/downstream_analysis.R).
 
-> **Consistency check (historical, previous rule version)**: on the NP_1
-> input (5298 proteins x 116 columns) the package reproduced the original
-> hard-coded script value-by-value (identical classification summary,
-> identical 535 primary serum-derived proteins, maximum numeric difference
-> 0). The classification rules have since been updated (6-case control
-> rule, see Section 4); re-run before citing these numbers.
+> **Control rule-case assignment**: the shipped case assignment
+> (`R/rule_case_3rep_local.R`) reflects the authors' 3-replicate design and
+> is **not part of the public package**. Everything downstream is
+> replicate-count agnostic — adapt the case assignment to your own
+> replicate design and the rest of the pipeline works unchanged
+> (see Section 4.3).
 
 ---
 
@@ -61,13 +61,17 @@ MaxQuant annotated table (xlsx)
 +---------------------------------------------+
 | analyze_one_group()   for each target group |
 |   control replicates typed 0/H/L/B ->       |
-|   six rule cases:                           |
+|   four rule cases:                          |
 |   Case 1/2: no usable control Light         |
 |     baseline -> Acquired-only L1/L2         |
-|     (target Heavy-channel constraint;       |
-|     else Control_absent_other)              |
-|   Case 4: H and L co-occur -> Unclassified  |
-|   Case 3/5/6: control baseline present      |
+|     (case 1: target Heavy > 0 in at most    |
+|     1 replicate; case 2: loose dominance    |
+|     L/(L+H) >= 0.10; else                   |
+|     Control_absent_other)                   |
+|   Case 4: labeling failure / conflict       |
+|     (>= 2 L-only, H and L mixed, 1 B + 1    |
+|     single-channel) -> Unclassified         |
+|   Case 3: >= 2 both-channel replicates      |
 |     -> Source-corrected high/medium         |
 |       confidence, single-peptide candidates,|
 |       Likely_residual, Ambiguous            |
@@ -242,7 +246,7 @@ trusted:
 | Flag | Plain-language meaning |
 |---|---|
 | `Paired_LH_Valid_Rep` | Both Light and Heavy intensities are present and positive |
-| `Lpos_Hany_Valid_Rep` | Light detected and the Heavy channel is present in the data (Heavy may be 0) — qualifies replicates for Source-corrected calls (rule cases 3/5/6) |
+| `Lpos_Hany_Valid_Rep` | Light detected and the Heavy channel is present in the data (Heavy may be 0) — qualifies replicates for Source-corrected calls (rule case 3) |
 | `Target_L_Dominant_Rep` | Light is clearly dominant (Light > 0 and L/(L+H) >= 0.70, or Heavy is absent) |
 | `High_Pep_Matched_Rep` | Valid pair measured with >= 2 unique peptides |
 | `Single_Pep_Matched_Rep` | Valid pair measured with >= 1 unique peptide |
@@ -261,34 +265,41 @@ thresholds stable for very quiet proteins.
 
 **Step 1 — control rule case.** Each control replicate is typed from the
 raw channels: `0` not detected, `H` Heavy only, `L` Light only, `B` both.
-The 3-replicate combination maps to one of six ordered rule cases:
+The combination maps to one of four rule cases:
 
-| Case | Control pattern (examples) | Branch |
+| Case | Control pattern | Branch |
 |---|---|---|
-| 1 | 000/00H/00L/00B (at most 1 detection) | Acquired-only, Heavy-constrained |
-| 2 | 0HH/HHH/HHB (>= 2 H-only) | Acquired-only, Heavy-constrained |
-| 3 | 0LL/LLL/LLB (>= 2 L-only) | Source-corrected |
-| 4 | 0LH/LHB/LLH/LHH (H and L co-occur) | Unclassified |
-| 5 | 0HB/0LB (one B + one single-channel) | Source-corrected |
-| 6 | 0BB/HBB/LBB/BBB (>= 2 B) | Source-corrected |
+| 1 | 000/00H/00L/00B (at most 1 detection) | Acquired-only |
+| 2 | HHH/HH0/HHB (>= 2 H-only) | Acquired-only |
+| 3 | BBB/BBH/BBL/BB0 (>= 2 B) | Source-corrected |
+| 4 | everything else (>= 2 L-only; H and L mixed; 1 B + 1 single-channel) | Unclassified |
 
-**Step 2 — Acquired-only (cases 1/2).** The target must respect a
-Heavy-channel guard: after an all-zero control (000) the target Heavy
-channel must be 0 in all replicates; after any other case-1/2 control the
-target may have Heavy > 0 in at most one replicate (violations become
-`Control_absent_other`). Qualifying proteins need >= 2 Light-dominant
-target replicates: `Acquired-only (Level 1)` when enough of them carry
+> The case assignment is design-specific (the shipped version targets
+> 3 replicates) and kept out of the public package; the downstream
+> computation only consumes the case number.
+
+**Step 2 — Acquired-only (cases 1/2).** Case 1 applies a Heavy-channel
+guard: the target may have Heavy > 0 in at most one replicate. Case 2 has
+no Heavy constraint. Qualifying proteins need >= 2 Light-dominant target
+replicates — case 1 uses the strict dominance set `L/(L+H) >= 0.70`,
+case 2 the loose set `L/(L+H) >= 0.10` (`case2_min_light_ratio`). A call
+is `Acquired-only (Level 1)` when enough of the dominant replicates carry
 >= 2 unique peptides, `Acquired-only (Level 2)` when enough carry
->= 1 unique peptide.
+>= 1 unique peptide; proteins that miss either bar become
+`Control_absent_other`.
 
-**Step 3 — Source-corrected (cases 3/5/6).** Qualification (>= 2 valid
+**Step 3 — Source-corrected (case 3).** Qualification (>= 2 valid
 replicates) and peptide support are counted on Light-positive replicates
-whose Heavy channel is present (may be 0); all statistics (excess,
-medians, SD, CV, per-replicate excess support) are computed on paired
-Heavy > 0 replicates only. A call needs Light-fraction **excess** over
+whose Heavy channel is present (may be 0). By default the statistics
+(excess, medians, SD, CV, per-replicate excess support) are computed on
+the same qualifying set (`case6_stats_use_qualifying_set = TRUE`), i.e.
+a Light-only replicate contributes its Light fraction of 1.0; set the
+parameter to `FALSE` to restrict statistics to paired Heavy > 0
+replicates. A call needs Light-fraction **excess** over
 the control baseline passing `threshold = max(0.05, k x sigma)`
 (k = 3 high confidence, k = 2 medium; sigma = max(control robust SD,
-0.02)) with enough supporting replicates; high confidence additionally
+0.02)) with enough supporting replicates (>= 3 valid replicates need
+>= 2 supporting, exactly 2 valid need 2); high confidence additionally
 requires serum-fraction CV <= 0.50:
 
 | Classification | In plain words |
@@ -301,16 +312,14 @@ requires serum-fraction CV <= 0.50:
 
 Case-4 proteins remain `Unclassified`; when the control case is known but
 the target lacks usable data the protein is `Target_group_missing`
-(uncovered control combinations would be `Rule_case_uncovered`).
-
-### 4.4 Peptide-evidence columns in the outputs
+(uncovered control combinations would be `Rule_case_uncovered`).### 4.4 Peptide-evidence columns in the outputs
 
 To make the Level 1 / Level 2 evidence explicit, each result row carries
 per-replicate evidence counters and a plain label:
 
 | Column | Meaning |
 |---|---|
-| `Control_Rule_Case` / `Control_n_detect_reps` / `Control_n_H_only_reps` / `Control_n_L_only_reps` / `Control_n_Both_reps` | The assigned control rule case (1-6) and the per-replicate channel-pattern counts behind it |
+| `Control_Rule_Case` / `Control_n_detect_reps` / `Control_n_H_only_reps` / `Control_n_L_only_reps` / `Control_n_Both_reps` | The assigned control rule case (1-4) and the per-replicate channel-pattern counts behind it |
 | `Target_LposHany_Valid_Reps` | Light-positive target replicates whose Heavy channel is present (may be 0) — the qualification/support count for Source-corrected calls |
 | `Target_High_Pep_Paired_Reps` / `Target_Single_Pep_Paired_Reps` | Replicates with a valid Light/Heavy pair measured with >= 2 / >= 1 unique peptides — the evidence behind Source-corrected calls |
 | `Target_High_Pep_L_Dom_Reps` / `Target_Single_Pep_L_Dom_Reps` | Same peptide rule applied to Light-dominant replicates — the evidence behind Acquired-only calls |
@@ -375,28 +384,35 @@ All thresholds live in one object. The ones you are most likely to touch:
 
 ```r
 p <- serum_source_params(
-  min_absolute_light_excess = 0.05,    # smallest excess that counts as "real"
-  background_multiplier_high = 3,      # sigma multiplier for high confidence
-  background_multiplier_medium = 2,    # sigma multiplier for medium confidence
-  min_light_dominance_ratio = 0.70     # L/(L+H) cutoff for Light dominance
+  min_absolute_light_excess = 0.05,     # smallest excess that counts as "real"
+  background_multiplier_high = 3,       # sigma multiplier for high confidence
+  background_multiplier_medium = 2,     # sigma multiplier for medium confidence
+  min_light_dominance_ratio = 0.70,     # L/(L+H) cutoff for Light dominance
+  min_valid_reps = 2,                   # minimum valid replicates required
+  n_replicates = 3                      # expected replicates per group
 )
 core <- run_core_analysis(..., params = p)
 ```
 
 <details>
-<summary>All 10 thresholds (defaults shown)</summary>
+<summary>All parameters (defaults shown)</summary>
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `min_valid_reps` | 2 | Minimum paired valid replicates per protein |
+| `min_valid_reps` | 2 | Minimum valid replicates per protein (entry gate) |
+| `n_replicates` | 3 | Expected biological replicates; sets the support-rule tier boundary |
 | `min_absolute_light_excess` | 0.05 | Smallest excess that counts as "real" |
 | `background_multiplier_high` | 3 | Sigma multiplier for high confidence |
 | `background_multiplier_medium` | 2 | Sigma multiplier for medium confidence |
-| `min_support_reps_when_three_valid` | 2 | Replicates needed when 3 valid reps exist |
-| `min_support_reps_when_two_valid` | 2 | Replicates needed when 2 valid reps exist |
+| `min_support_reps_when_three_valid` | 2 | Supporting reps required when >= 3 valid reps exist |
+| `min_support_reps_when_two_valid` | 2 | Supporting reps required when 2 valid reps exist |
 | `max_serum_fraction_cv_high_confidence` | 0.50 | Max CV for high-confidence calls |
 | `minimum_fraction_sd_floor` | 0.02 | Lower floor on the Light-fraction SD |
-| `min_light_dominance_ratio` | 0.70 | L/(L+H) cutoff for Light dominance |
+| `min_light_dominance_ratio` | 0.70 | L/(L+H) cutoff for case-1 Light dominance |
+| `case1_h_constraint` | `"standard"` | Case-1 target Heavy guard (`"none"` disables it) |
+| `case2_min_light_ratio` | 0.1 | L/(L+H) cutoff for case-2 loose dominance |
+| `case2_hhb_min_heavy_fraction` | 0 | Optional HHB gate on the control B replicate (0 = no limit) |
+| `case6_stats_use_qualifying_set` | `TRUE` | Source-corrected statistics on the L>0/H>=0 set (`FALSE` = paired only) |
 | `eps` | 1e-12 | Numerical tolerance |
 
 </details>
@@ -416,11 +432,12 @@ with the NP_1 dataset is available in `docs/index.html`.
 > [plain-language usage guide](https://xuelixu90.github.io/SILAC-SAPC/usage.html)
 > — copy-paste code, change two paths, done.
 
-The report reproduces the full Heavy/Light serum-source workflow: 5,298
-proteins across 4 target groups vs the UCEV control, producing a
-classification summary of 54 rows and 535 primary serum-derived proteins
-(value-by-value identical to the original script under the previous rule
-version; regenerate under the current 6-case rules before citing).
+The report reproduces the full Heavy/Light serum-source workflow across
+4 target groups vs the UCEV control.
+
+> **Note**: `docs/index.html` was generated under an earlier rule version.
+> Re-render `docs/report_source/SerumSourceAnalysis.Rmd` with the current
+> package before citing numbers.
 
 ## 9. Testing
 

@@ -25,6 +25,17 @@
 #' @param min_light_dominance_ratio Light/(Light+Heavy) ratio above which a
 #'   replicate is considered Light-dominant even without a Heavy channel
 #'   (default 0.70)
+#' @param case2_min_light_ratio loose Light-dominance ratio for rule case 2
+#'   (default 0.1)
+#' @param n_replicates expected number of biological replicates per group;
+#'   sets the support-rule tier boundary (default 3)
+#' @param case2_hhb_min_heavy_fraction optional HHB gate: minimum Heavy
+#'   fraction required in the control B replicate of an HHB pattern for rule
+#'   case 2, otherwise the protein is Unclassified; 0 disables the gate
+#'   (default 0, no limit)
+#' @param case6_stats_use_qualifying_set if TRUE (default), Source-corrected
+#'   statistics are computed on the qualifying set (Light > 0, Heavy >= 0);
+#'   if FALSE, statistics use paired Light > 0 & Heavy > 0 replicates only
 #' @param eps numerical tolerance (default 1e-12)
 #' @return A named list of parameters with class `serum_source_params`.
 #' @export
@@ -33,6 +44,7 @@
 #' p$min_absolute_light_excess
 serum_source_params <- function(
     min_valid_reps = 2,
+    n_replicates = 3,
     min_absolute_light_excess = 0.05,
     background_multiplier_high = 3,
     background_multiplier_medium = 2,
@@ -41,10 +53,16 @@ serum_source_params <- function(
     max_serum_fraction_cv_high_confidence = 0.50,
     minimum_fraction_sd_floor = 0.02,
     min_light_dominance_ratio = 0.70,
+    case1_h_constraint = c("standard", "none"),
+    case2_min_light_ratio = 0.1,
+    case2_hhb_min_heavy_fraction = 0,
+    case6_stats_use_qualifying_set = TRUE,
     eps = 1e-12) {
+  case1_h_constraint <- match.arg(case1_h_constraint)
   structure(
     list(
       min_valid_reps = min_valid_reps,
+      n_replicates = n_replicates,
       min_absolute_light_excess = min_absolute_light_excess,
       background_multiplier_high = background_multiplier_high,
       background_multiplier_medium = background_multiplier_medium,
@@ -53,6 +71,10 @@ serum_source_params <- function(
       max_serum_fraction_cv_high_confidence = max_serum_fraction_cv_high_confidence,
       minimum_fraction_sd_floor = minimum_fraction_sd_floor,
       min_light_dominance_ratio = min_light_dominance_ratio,
+      case1_h_constraint = case1_h_constraint,
+      case2_min_light_ratio = case2_min_light_ratio,
+      case2_hhb_min_heavy_fraction = case2_hhb_min_heavy_fraction,
+      case6_stats_use_qualifying_set = case6_stats_use_qualifying_set,
       eps = eps
     ),
     class = "serum_source_params"

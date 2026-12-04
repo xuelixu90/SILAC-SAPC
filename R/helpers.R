@@ -64,11 +64,15 @@ safe_fraction <- function(numerator, denominator) {
 #' @keywords internal
 get_support_rule <- function(n_valid_target, supporting_reps,
                              min_support_when_three_valid = 2,
-                             min_support_when_two_valid = 2) {
-  if (n_valid_target == 3) {
+                             min_support_when_two_valid = 2,
+                             n_replicates = 3) {
+  # Full-panel tier: all (or >=3) replicates valid -> lenient requirement;
+  # minimum tier (default 2 valid) -> strict requirement.
+  tier_full <- max(2L, min(3L, as.integer(n_replicates)))
+  if (n_valid_target >= tier_full) {
     return(supporting_reps >= min_support_when_three_valid)
   }
-  if (n_valid_target == 2) {
+  if (n_valid_target >= 2) {
     return(supporting_reps >= min_support_when_two_valid)
   }
   FALSE

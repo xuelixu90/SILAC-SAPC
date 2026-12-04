@@ -11,19 +11,19 @@ prepare_annotation(
 )
 }
 \arguments{
-\item{data}{converted data frame (must contain \code{Protein_Row_ID},
-\code{Original_Excel_Row}, \code{Protein_IDs_original},
-\code{Representative_ID_original} and the annotation columns)}
+\item{data}{converted data frame (must contain `Protein_Row_ID`,
+`Original_Excel_Row`, `Protein_IDs_original`,
+`Representative_ID_original` and the annotation columns)}
 
 \item{annotation_cols}{named character vector mapping logical annotation
 keys to the actual column names in the data. The required keys are
-\code{protein_names}, \code{gene_names}, \code{in_house_db},
-\code{plasma_atlas_db}. Defaults match the NP_1 MaxQuant annotation workbook.}
+`protein_names`, `gene_names`, `in_house_db`, `plasma_atlas_db`.
+Defaults match the NP_1 MaxQuant annotation workbook.}
 }
 \value{
 tibble annotation table
 }
 \description{
 Adds normalized database-annotation columns and a combined
-\code{Database_evidence} label.
+`Database_evidence` label.
 }

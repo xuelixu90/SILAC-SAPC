@@ -11,5 +11,10 @@ Classifies proteins from SILAC-style heavy/light labeled extracellular-vesicle (
 \author{
 \strong{Maintainer}: Xueli Xu \email{xuelixu90@gmail.com}
 
+Authors:
+\itemize{
+  \item Xueli Xu \email{xuelixu90@gmail.com}
+}
+
 }
 \keyword{internal}

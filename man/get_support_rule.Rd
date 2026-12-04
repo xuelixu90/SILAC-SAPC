@@ -8,7 +8,8 @@ get_support_rule(
   n_valid_target,
   supporting_reps,
   min_support_when_three_valid = 2,
-  min_support_when_two_valid = 2
+  min_support_when_two_valid = 2,
+  n_replicates = 3
 )
 }
 \arguments{

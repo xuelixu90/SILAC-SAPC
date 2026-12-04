@@ -95,6 +95,7 @@ prepare_annotation <- function(data, annotation_cols = c(
 prepare_long_data <- function(raw_data,
                               sample_info = build_sample_info(),
                               min_light_dominance_ratio = 0.70,
+                              case2_min_light_ratio = 0.1,
                               annotation_cols = c(
                                 protein_ids = "Protein IDs",
                                 representative_id = "Representative ID",
@@ -174,7 +175,7 @@ prepare_long_data <- function(raw_data,
         is.finite(Light_raw) & Light_raw > 0 &
           is.finite(Heavy_raw) & Heavy_raw > 0,
 
-      # 口径B qualifying flag (rule cases 3/5/6): Light detected, Heavy channel
+      # 口径B qualifying flag (rule case 3): Light detected, Heavy channel
       # present in the data (may be 0). Used ONLY for the >=2-valid-replicate
       # qualification threshold and peptide-support counting; medians, CV and
       # per-replicate excess support are still computed on Paired_LH_Valid_Rep.
@@ -211,6 +212,20 @@ prepare_long_data <- function(raw_data,
 
       Single_Pep_L_Dominant_Rep =
         Target_L_Dominant_Rep & is.finite(Peptides_raw) & Peptides_raw >= 1,
+
+      # Loose light dominance (rule case 2): L>0 with L/(L+H) above a much
+      # weaker ratio floor, used only for qualification/peptide counting
+      Target_L_Dominant_Loose_Rep =
+        is.finite(Light_raw) & Light_raw > 0 &
+          (is.na(Heavy_raw) | Heavy_raw == 0 |
+             (is.finite(Heavy_raw) &
+                Light_raw / (Light_raw + Heavy_raw) >= case2_min_light_ratio)),
+
+      High_Pep_L_Dominant_Loose_Rep =
+        Target_L_Dominant_Loose_Rep & is.finite(Peptides_raw) & Peptides_raw >= 2,
+
+      Single_Pep_L_Dominant_Loose_Rep =
+        Target_L_Dominant_Loose_Rep & is.finite(Peptides_raw) & Peptides_raw >= 1,
 
       Light = ifelse(Paired_LH_Valid_Rep | Target_L_Dominant_Rep, Light_raw, NA_real_),
       Heavy = ifelse(

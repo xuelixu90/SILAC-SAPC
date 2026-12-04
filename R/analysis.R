@@ -49,7 +49,7 @@ analyze_one_group <- function(lh_long,
       sum(ref_one$Both_channels_zero_or_na, na.rm = TRUE) == nrow(ref_one))
 
     n_valid_tgt_lh <- sum(tgt_one$Paired_LH_Valid_Rep, na.rm = TRUE)
-    # 口径B qualifying counts (rule cases 3/5/6 only): L>0, H present (>=0)
+    # 口径B qualifying counts (rule case 3 only): L>0, H present (>=0)
     n_qual_tgt_lh <- sum(tgt_one$Lpos_Hany_Valid_Rep, na.rm = TRUE)
     n_tgt_high_pep_qual <- sum(tgt_one$High_Pep_LposHany_Rep, na.rm = TRUE)
     n_tgt_single_pep_qual <- sum(tgt_one$Single_Pep_LposHany_Rep, na.rm = TRUE)
@@ -60,79 +60,79 @@ analyze_one_group <- function(lh_long,
     n_tgt_high_pep_l_dom <- sum(tgt_one$High_Pep_L_Dominant_Rep, na.rm = TRUE)
     n_tgt_single_pep_l_dom <- sum(tgt_one$Single_Pep_L_Dominant_Rep, na.rm = TRUE)
 
-    # ---- Control per-replicate channel pattern (raw channels) ----
-    # 0 = not detected; H = Heavy only; L = Light only; B = both channels
-    ref_L_pos <- is.finite(ref_one$Light_raw) & ref_one$Light_raw > 0
-    ref_H_pos <- is.finite(ref_one$Heavy_raw) & ref_one$Heavy_raw > 0
-    n_ref_both <- sum(ref_L_pos & ref_H_pos)
-    n_ref_H_only <- sum(!ref_L_pos & ref_H_pos)
-    n_ref_L_only <- sum(ref_L_pos & !ref_H_pos)
-    n_ref_detect <- n_ref_both + n_ref_H_only + n_ref_L_only
-
-    # ---- Rule-case assignment (6-case scheme) ----
-    # 1: 000/00H/00L/00B  (no signal or a single unreliable detection)
-    # 2: 0HH/HHH/HHB      (H-dominant           -> Acquired-only)
-    # 3: 0LL/LLL/LLB      (L-baseline-dominant  -> Source-corrected)
-    # 4: 0LH/LHB/LLH/LHH  (H and L co-occur, no dominance -> Unclassified)
-    # 5: 0HB/0LB          (one B + one single-channel -> Source-corrected)
-    # 6: 0BB/HBB/LBB/BBB  (>=2 B replicates     -> Source-corrected)
-    rule_case <- dplyr::case_when(
-      n_ref_detect <= 1 ~ 1L,
-      n_ref_both >= 2 ~ 6L,
-      n_ref_H_only >= 2 && n_ref_L_only == 0L ~ 2L,
-      n_ref_L_only >= 2 && n_ref_H_only == 0L ~ 3L,
-      n_ref_H_only >= 1 && n_ref_L_only >= 1 ~ 4L,
-      n_ref_both == 1 && (n_ref_H_only + n_ref_L_only) == 1L ~ 5L,
-      TRUE ~ NA_integer_
-    )
+    # ---- Control rule-case assignment (3-replicate design, LOCAL ONLY) ----
+    # assign_rule_case_3rep() lives in rule_case_3rep_local.R, which is
+    # .gitignore'd and not part of the public package: the case-assignment
+    # scheme is specific to our 3-replicate control design. Downstream
+    # computation is replicate-count agnostic and only uses `rule_case`.
+    rc <- assign_rule_case_3rep(ref_one, params)
+    ref_L_pos <- rc$ref_L_pos
+    ref_H_pos <- rc$ref_H_pos
+    n_ref_both <- rc$n_ref_both
+    n_ref_H_only <- rc$n_ref_H_only
+    n_ref_L_only <- rc$n_ref_L_only
+    n_ref_detect <- rc$n_ref_detect
+    rule_case <- rc$rule_case
 
     # ---- target-side Heavy channel guard for Acquired-only (rule cases 1/2) ----
-    # rule case 1, control 000 (no detection): target must have H == 0 in ALL
-    #   replicates;
-    # rule case 1, control 00H/00L/00B (single detection): target may have
-    #   H > 0 in at most one replicate;
-    # rule case 2 (>=2 control H-only reps): target may have H > 0 in at most
-    #   one replicate.
+    # Plan A ("standard"): rule case 1 requires target H > 0 in at most one
+    #   replicate (uniformly for 000/00H/00L/00B); Plan B ("none"): no
+    #   constraint at all.
+    # Rule case 2: no H constraint; light dominance is evaluated with the
+    #   loose ratio floor (params$case2_min_light_ratio, default 0.1).
     n_tgt_H_pos <- sum(is.finite(tgt_one$Heavy_raw) & tgt_one$Heavy_raw > 0)
     acq_h_ok <- if (rule_case == 1L) {
-      if (n_ref_detect == 0L) n_tgt_H_pos == 0L else n_tgt_H_pos <= 1L
-    } else if (rule_case == 2L) {
-      n_tgt_H_pos <= 1L
+      if (identical(params$case1_h_constraint, "none")) {
+        TRUE
+      } else {
+        n_tgt_H_pos <= 1L
+      }
     } else {
       TRUE
     }
 
     # ---- target-side support flags ----
-    # Acquired-only (control patterns 1/2): L-dominant replicates with peptide support
+    # Acquired-only (control patterns 1/2): L-dominant replicates with peptide
+    # support. Rule case 2 uses the loose dominance set; rule case 1 the
+    # strict set.
+    if (rule_case == 2L) {
+      n_dom <- sum(tgt_one$Target_L_Dominant_Loose_Rep, na.rm = TRUE)
+      n_dom_high <- sum(tgt_one$High_Pep_L_Dominant_Loose_Rep, na.rm = TRUE)
+      n_dom_single <- sum(tgt_one$Single_Pep_L_Dominant_Loose_Rep, na.rm = TRUE)
+    } else {
+      n_dom <- n_tgt_l_dom
+      n_dom_high <- n_tgt_high_pep_l_dom
+      n_dom_single <- n_tgt_single_pep_l_dom
+    }
     is_acq_l1 <- (
       rule_case %in% c(1L, 2L) &&
         acq_h_ok &&
-        n_tgt_l_dom >= params$min_valid_reps &&
-        ((n_tgt_l_dom == 3 && n_tgt_high_pep_l_dom >= params$min_support_reps_when_three_valid) ||
-           (n_tgt_l_dom == 2 && n_tgt_high_pep_l_dom >= params$min_support_reps_when_two_valid))
+        n_dom >= params$min_valid_reps &&
+        ((n_dom >= 3 && n_dom_high >= params$min_support_reps_when_three_valid) ||
+           (n_dom == 2 && n_dom_high >= params$min_support_reps_when_two_valid))
     )
     is_acq_l2 <- (
       rule_case %in% c(1L, 2L) &&
         acq_h_ok &&
-        n_tgt_l_dom >= params$min_valid_reps &&
+        n_dom >= params$min_valid_reps &&
         !is_acq_l1 &&
-        ((n_tgt_l_dom == 3 && n_tgt_single_pep_l_dom >= params$min_support_reps_when_three_valid) ||
-           (n_tgt_l_dom == 2 && n_tgt_single_pep_l_dom >= params$min_support_reps_when_two_valid))
+        ((n_dom >= 3 && n_dom_single >= params$min_support_reps_when_three_valid) ||
+           (n_dom == 2 && n_dom_single >= params$min_support_reps_when_two_valid))
     )
 
-    # Source-corrected (control patterns 3/5/6): qualification (>=2 valid
-    # replicates) and peptide support use the 口径B set (L>0, H>=0); all
-    # statistics (medians, SD, CV, per-replicate excess support) remain on
+    # Source-corrected (control pattern 6, >=2 B replicates): qualification
+    # (>=2 valid replicates) and peptide support use the 口径B set (L>0, H>=0);
+    # all statistics (medians, SD, CV, per-replicate excess support) remain on
     # the paired H>0 set (valid_tgt_mask).
     is_case1 <- (
       n_qual_tgt_lh >= params$min_valid_reps &&
-        ((n_qual_tgt_lh == 3 && n_tgt_high_pep_qual >= params$min_support_reps_when_three_valid) ||
+        ((n_qual_tgt_lh >= 3 && n_tgt_high_pep_qual >= params$min_support_reps_when_three_valid) ||
            (n_qual_tgt_lh == 2 && n_tgt_high_pep_qual >= params$min_support_reps_when_two_valid))
     )
     is_case2 <- (
       n_qual_tgt_lh >= params$min_valid_reps &&
         !is_case1 &&
-        ((n_qual_tgt_lh == 3 && n_tgt_single_pep_qual >= params$min_support_reps_when_three_valid) ||
+        ((n_qual_tgt_lh >= 3 && n_tgt_single_pep_qual >= params$min_support_reps_when_three_valid) ||
            (n_qual_tgt_lh == 2 && n_tgt_single_pep_qual >= params$min_support_reps_when_two_valid))
     )
 
@@ -187,16 +187,24 @@ analyze_one_group <- function(lh_long,
         TRUE ~ "Control_absent_other"
       )
     } else if (rule_case == 4L) {
-      # ---- H and L co-occur without dominance: Unclassified ----
+      # ---- labeling failure / conflict / no reliable replicates ----
+      # (>=2 L-only controls, H+L co-occurring controls, or 1 B + 1
+      # single-channel control): no quantitative conclusions possible.
       classification <- "Unclassified"
-    } else if (rule_case %in% c(3L, 5L, 6L) &&
+    } else if (rule_case == 3L &&
       n_qual_tgt_lh >= params$min_valid_reps) {
-      # ---- control baseline present: source-corrected branches ----
-      valid_tgt_mask <- tgt_one$Paired_LH_Valid_Rep
+      # ---- control baseline present (>=2 B replicates): source-corrected ----      # Target statistics mask: standard = paired L>0 & H>0 replicates only;
+      # relaxed ("stats include H=0") = qualifying set L>0, H>=0.
+      valid_tgt_mask <- if (isTRUE(params$case6_stats_use_qualifying_set)) {
+        tgt_one$Lpos_Hany_Valid_Rep
+      } else {
+        tgt_one$Paired_LH_Valid_Rep
+      }
+      n_stats_tgt <- sum(valid_tgt_mask)
 
-      # Reference mask: paired control replicates when available (original
-      # standard, keeps historical results unchanged); otherwise fall back
-      # to all replicates with any control signal (rule cases 3/5).
+      # Reference mask: paired control replicates when available (standard,
+      # keeps historical results unchanged); otherwise fall back to all
+      # replicates with any control signal (safety fallback).
       if (n_valid_ref_lh >= params$min_valid_reps) {
         ref_use_mask <- ref_one$Paired_LH_Valid_Rep
         ref_light_fraction_use <- r0
@@ -237,7 +245,7 @@ analyze_one_group <- function(lh_long,
 
       pooled_se <- sqrt(
         (ref_sd_raw^2 / max(n_valid_ref_lh, 1L)) +
-          (tgt_sd_raw^2 / max(n_valid_tgt_lh, 1L)) +
+          (tgt_sd_raw^2 / max(n_stats_tgt, 1L)) +
           global_fraction_sd_floor^2
       )
       if (is.finite(light_fraction_excess) && is.finite(pooled_se) &&
@@ -252,26 +260,29 @@ analyze_one_group <- function(lh_long,
         NA_real_
       }
       tgt_lower_95 <- target_light_fraction -
-        1.96 * tgt_sd_raw / sqrt(n_valid_tgt_lh)
+        1.96 * tgt_sd_raw / sqrt(n_stats_tgt)
       ci_sep <- is.finite(tgt_lower_95) && is.finite(ref_upper_95) &&
         tgt_lower_95 > ref_upper_95
 
       tgt_excess_rep <- rx - baseline_light_fraction
-      # 口径B: per-replicate excess support counted on paired H>0 reps only
+      # 口径B: per-replicate excess support counted on the statistics mask
+      # (paired reps by default; qualifying set when relaxed)
       supporting_high_reps <- sum(is.finite(tgt_excess_rep) &
-        tgt_one$Paired_LH_Valid_Rep & tgt_excess_rep >= high_threshold)
+        valid_tgt_mask & tgt_excess_rep >= high_threshold)
       supporting_med_reps <- sum(is.finite(tgt_excess_rep) &
-        tgt_one$Paired_LH_Valid_Rep & tgt_excess_rep >= medium_threshold)
+        valid_tgt_mask & tgt_excess_rep >= medium_threshold)
 
       high_supp_rule <- get_support_rule(
         n_qual_tgt_lh, supporting_high_reps,
         params$min_support_reps_when_three_valid,
-        params$min_support_reps_when_two_valid
+        params$min_support_reps_when_two_valid,
+        params$n_replicates
       )
       med_supp_rule <- get_support_rule(
         n_qual_tgt_lh, supporting_med_reps,
         params$min_support_reps_when_three_valid,
-        params$min_support_reps_when_two_valid
+        params$min_support_reps_when_two_valid,
+        params$n_replicates
       )
 
       if (!is.finite(p0) || p0 <= eps || p0 >= 1) {

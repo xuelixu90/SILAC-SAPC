@@ -8,8 +8,9 @@ prepare_long_data(
   raw_data,
   sample_info = build_sample_info(),
   min_light_dominance_ratio = 0.7,
-  annotation_cols = c(protein_ids = "Protein IDs", representative_id = "Representative ID",
-    protein_names = "Protein names", gene_names = "Gene names",
+  case2_min_light_ratio = 0.1,
+  annotation_cols = c(protein_ids = "Protein IDs", representative_id =
+    "Representative ID", protein_names = "Protein names", gene_names = "Gene names",
     in_house_db = "In_house_db", plasma_atlas_db = "Plasma_Altas_db")
 )
 }
@@ -21,14 +22,14 @@ prepare_long_data(
 \item{min_light_dominance_ratio}{Light dominance ratio (default 0.70)}
 
 \item{annotation_cols}{named character vector mapping logical keys to the
-actual column names in the workbook. Required keys: \code{protein_ids},
-\code{protein_names}, \code{gene_names}. Optional keys:
-\code{representative_id}, \code{in_house_db}, \code{plasma_atlas_db} (only
-used for output annotation; filled with \code{NA} when the column is
-absent). Defaults match the NP_1 MaxQuant annotation workbook.}
+actual column names in the workbook. Required keys: `protein_ids`,
+`protein_names`, `gene_names`. Optional keys: `representative_id`,
+`in_house_db`, `plasma_atlas_db` (only used for output annotation;
+filled with `NA` when the column is absent). Defaults match the NP_1
+MaxQuant annotation workbook.}
 }
 \value{
-list with elements \code{data_converted}, \code{annotation}, \code{lh_long}
+list with elements `data_converted`, `annotation`, `lh_long`
 }
 \description{
 Performs numeric conversion, builds unique protein row IDs, constructs the

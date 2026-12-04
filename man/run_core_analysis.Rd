@@ -11,8 +11,8 @@ run_core_analysis(
   reference_group = "UCEV",
   target_groups = NULL,
   params = serum_source_params(),
-  annotation_cols = c(protein_ids = "Protein IDs", representative_id = "Representative ID",
-    protein_names = "Protein names", gene_names = "Gene names",
+  annotation_cols = c(protein_ids = "Protein IDs", representative_id =
+    "Representative ID", protein_names = "Protein names", gene_names = "Gene names",
     in_house_db = "In_house_db", plasma_atlas_db = "Plasma_Altas_db"),
   na = c("", " ", "NA", "NaN", "#N/A", "#DIV/0!")
 )
@@ -25,11 +25,11 @@ run_core_analysis(
 \item{sample_info}{sample mapping (default [build_sample_info()])}
 
 \item{reference_group}{control group name (default "UCEV"). The target
-groups are taken from \code{sample_info} excluding this group when
-\code{target_groups} is \code{NULL}.}
+groups are taken from `sample_info` excluding this group when
+`target_groups` is `NULL`.}
 
-\item{target_groups}{character vector of target group names, or \code{NULL}
-(default) to use all groups in \code{sample_info} except \code{reference_group}.}
+\item{target_groups}{character vector of target group names, or `NULL`
+(default) to use all groups in `sample_info` except `reference_group`.}
 
 \item{params}{parameters from [serum_source_params()]}
 
@@ -41,17 +41,18 @@ names (defaults match the NP_1 MaxQuant workbook).}
 workbook (passed to [read_input_data()]).}
 }
 \value{
-a list with elements \code{lh_long}, \code{annotation}, \code{data_converted},
-\code{ucev_sd}, \code{global_fraction_sd_floor}, \code{results} (all comparisons,
-without calibrated columns), \code{all_merged} (with calibrated columns),
-\code{primary_serum}, \code{case_summary}, \code{database_summary}.
+a list with elements `lh_long`, `annotation`, `data_converted`,
+  `ucev_sd`, `global_fraction_sd_floor`, `results` (all comparisons,
+  without calibrated columns), `all_merged` (with calibrated columns),
+  `primary_serum`, `case_summary`, `database_summary`.
 }
 \description{
 Reads the annotated MaxQuant workbook, builds long-format Heavy/Light
 data, estimates UCEV background variation, classifies proteins for every
 target group and performs source correction.
-
-This function performs \strong{no} downstream I/O: it does not generate plots,
+}
+\details{
+This function performs **no** downstream I/O: it does not generate plots,
 write CSV/XLSX files, produce a Markdown report, or render a notebook.
 Use the accompanying downstream analysis script for those steps.
 }

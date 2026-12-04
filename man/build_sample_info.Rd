@@ -14,19 +14,13 @@ build_sample_info(
 }
 \arguments{
 \item{sample_names}{character vector of sample names exactly as they
-appear after the prefix in the workbook column names; \code{NULL} (default)
+appear after the prefix in the workbook column names; `NULL` (default)
 uses the NP_1 samples}
 
-\item{groups}{character vector, same length as \code{sample_names}, giving the
-group of each sample; required when \code{sample_names} is supplied}
+\item{groups}{character vector, same length as `sample_names`, giving the
+group of each sample; required when `sample_names` is supplied}
 
-\item{light_prefix}{prefixes used to build the
-workbook column names; defaults are the standard MaxQuant prefixes}
-
-\item{heavy_prefix}{prefixes used to build the
-workbook column names; defaults are the standard MaxQuant prefixes}
-
-\item{peptide_prefix}{prefixes used to build the
+\item{light_prefix, heavy_prefix, peptide_prefix}{prefixes used to build the
 workbook column names; defaults are the standard MaxQuant prefixes}
 }
 \value{
@@ -40,12 +34,12 @@ names in the default MaxQuant annotation workbook contain en dashes
 }
 \details{
 Called without arguments this returns the NP_1 default mapping. For other
-datasets, pass \code{sample_names} together with \code{groups}; the workbook column
-names are then built as \verb{<prefix> <sample_name>} (MaxQuant-style prefixes
+datasets, pass `sample_names` together with `groups`; the workbook column
+names are then built as `<prefix> <sample_name>` (MaxQuant-style prefixes
 by default). If your workbook uses completely different column names,
-build the mapping tibble by hand with the columns \code{sample_id}, \code{group},
-\code{light_column}, \code{heavy_column}, \code{peptide_column} and pass it through the
-\code{sample_info} argument of \code{\link[=run_core_analysis]{run_core_analysis()}}.
+build the mapping tibble by hand with the columns `sample_id`, `group`,
+`light_column`, `heavy_column`, `peptide_column` and pass it through the
+`sample_info` argument of [run_core_analysis()].
 }
 \examples{
 si <- build_sample_info()

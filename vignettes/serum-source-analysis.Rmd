@@ -32,27 +32,35 @@ noise floor.
 
 Each control replicate is first typed from its raw channels
 (`0` = not detected, `H` = Heavy only, `L` = Light only, `B` = both
-channels); the 3-replicate combination maps to one of six rule cases:
+channels); the combination maps to one of four rule cases:
 
 - **Rule cases 1/2** (control has at most one detection, or is
   Heavy-only): no usable control Light baseline. Qualifying proteins go
-  through the **Acquired-only** branch (Level 1/2), guarded by a
-  target-side Heavy-channel constraint (violations become
-  `Control_absent_other`).
-- **Rule case 4** (Heavy-only and Light-only control replicates co-occur
-  without dominance): the protein stays **Unclassified**.
-- **Rule cases 3/5/6** (a Light-dominated control baseline exists): the
-  protein is **Source-corrected** against that baseline. Qualification
-  (>= 2 valid replicates) and peptide support are counted on
-  Light-positive replicates whose Heavy channel is present (may be 0);
-  all statistics (excess, SD, CV, per-replicate excess support) are
-  computed on paired Heavy > 0 replicates only. A call needs
-  Light-fraction excess >= max(0.05, k x sigma) (k = 3 high confidence,
-  k = 2 medium; sigma = max(control robust SD, 0.02)) with enough
-  supporting replicates; high confidence additionally requires a
+  through the **Acquired-only** branch (Level 1/2); case 1 additionally
+  applies a target-side Heavy-channel guard (at most one Heavy > 0
+  replicate; violations become `Control_absent_other`).
+- **Rule case 4** (labeling failure or conflict: >= 2 Light-only control
+  replicates, Heavy- and Light-only replicates co-occurring, or one B + one
+  single-channel replicate): the protein stays **Unclassified**.
+- **Rule case 3** (>= 2 both-channel control replicates): the protein is
+  **Source-corrected** against that baseline. Qualification (>= 2 valid
+  replicates) and peptide support are counted on Light-positive replicates
+  whose Heavy channel is present (may be 0); by default the statistics
+  (excess, medians, SD, CV, per-replicate excess support) are computed on
+  the same qualifying set (`case6_stats_use_qualifying_set = TRUE`); set it
+  to `FALSE` to restrict statistics to paired Heavy > 0 replicates. A call
+  needs Light-fraction excess >= max(0.05, k x sigma) (k = 3 high
+  confidence, k = 2 medium; sigma = max(control robust SD, 0.02)) with
+  enough supporting replicates; high confidence additionally requires a
   serum-fraction CV <= 0.50.
 - **p0 source correction** then turns the excess into an estimated serum
   fraction (0-1) per protein.
+
+> The control rule-case assignment shipped with this package reflects the
+> authors' 3-replicate design and is kept as a local template
+> (`R/rule_case_3rep_local.R`). The downstream computation is
+> replicate-count agnostic: adapt the case assignment to your own replicate
+> design and the rest of the pipeline works unchanged.
 
 The package does the **computation only**. Plots, CSV/XLSX output, the
 Markdown report and the notebook are provided by a separate downstream

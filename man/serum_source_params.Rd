@@ -6,6 +6,7 @@
 \usage{
 serum_source_params(
   min_valid_reps = 2,
+  n_replicates = 3,
   min_absolute_light_excess = 0.05,
   background_multiplier_high = 3,
   background_multiplier_medium = 2,
@@ -14,11 +15,18 @@ serum_source_params(
   max_serum_fraction_cv_high_confidence = 0.5,
   minimum_fraction_sd_floor = 0.02,
   min_light_dominance_ratio = 0.7,
+  case1_h_constraint = c("standard", "none"),
+  case2_min_light_ratio = 0.1,
+  case2_hhb_min_heavy_fraction = 0,
+  case6_stats_use_qualifying_set = TRUE,
   eps = 1e-12
 )
 }
 \arguments{
 \item{min_valid_reps}{minimum paired valid replicates required (default 2)}
+
+\item{n_replicates}{expected number of biological replicates per group;
+sets the support-rule tier boundary (default 3)}
 
 \item{min_absolute_light_excess}{absolute Light-fraction excess floor for
 calling an excess (default 0.05)}
@@ -44,6 +52,18 @@ serum fraction for high-confidence calls (default 0.50)}
 \item{min_light_dominance_ratio}{Light/(Light+Heavy) ratio above which a
 replicate is considered Light-dominant even without a Heavy channel
 (default 0.70)}
+
+\item{case2_min_light_ratio}{loose Light-dominance ratio for rule case 2
+(default 0.1)}
+
+\item{case2_hhb_min_heavy_fraction}{optional HHB gate: minimum Heavy
+fraction required in the control B replicate of an HHB pattern for rule
+case 2, otherwise the protein is Unclassified; 0 disables the gate
+(default 0, no limit)}
+
+\item{case6_stats_use_qualifying_set}{if TRUE (default), Source-corrected
+statistics are computed on the qualifying set (Light > 0, Heavy >= 0);
+if FALSE, statistics use paired Light > 0 & Heavy > 0 replicates only}
 
 \item{eps}{numerical tolerance (default 1e-12)}
 }
